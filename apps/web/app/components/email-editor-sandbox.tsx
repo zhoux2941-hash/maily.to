@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import type { Editor, FocusPosition } from '@tiptap/core';
+import type { Editor, FocusPosition, JSONContent } from '@tiptap/core';
 import {
   FileCogIcon,
+  Layers2Icon,
   Loader2Icon,
   SaveIcon,
   XIcon,
@@ -18,6 +19,12 @@ import { DeleteEmailDialog } from './delete-email-dialog';
 import { EmailEditor } from './email-editor';
 import { PreviewEmailDialog } from './preview-email-dialog';
 import { PreviewTextInfo } from './preview-text-info';
+import { SaveSnippetDialog } from './snippets/save-snippet-dialog';
+import {
+  InsertSnippetPicker,
+  type PendingInsert,
+} from './snippets/insert-snippet-picker';
+import { VariableSchemaPanel } from './snippets/variable-schema-panel';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import defaultEmailJSON from '~/lib/default-editor-json.json';
@@ -57,6 +64,13 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [showReplyTo, setShowReplyTo] = useState(false);
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+
+  const [saveSnippetJson, setSaveSnippetJson] = useState<JSONContent | null>(
+    null
+  );
+  const [saveSnippetOpen, setSaveSnippetOpen] = useState(false);
+  const [insertPickerOpen, setInsertPickerOpen] = useState(false);
+  const [pendingInsert, setPendingInsert] = useState<PendingInsert | null>(null);
 
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
@@ -111,6 +125,21 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             editor={editor}
           />
           <CopyEmailHtml previewText={previewText} editor={editor} />
+          <button
+            className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+            type="button"
+            disabled={!editor}
+            onClick={() => {
+              if (!editor) {
+                return;
+              }
+              setPendingInsert({ editor });
+              setInsertPickerOpen(true);
+            }}
+          >
+            <Layers2Icon className="mr-1 inline-block size-4" />
+            Insert snippet
+          </button>
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
@@ -316,10 +345,29 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
         </div>
       </div>
 
+      <div className="max-w-[calc(600px+80px)]! mx-auto mt-4 px-10">
+        <VariableSchemaPanel editor={editor} />
+      </div>
+
       <EmailEditor
         defaultContent={template?.content || JSON.stringify(defaultEmailJSON)}
         setEditor={setEditor}
         autofocus={autofocus}
+        onSaveAsSnippet={(sectionJson) => {
+          setSaveSnippetJson(sectionJson);
+          setSaveSnippetOpen(true);
+        }}
+      />
+
+      <SaveSnippetDialog
+        sectionJson={saveSnippetJson}
+        open={saveSnippetOpen}
+        onOpenChange={setSaveSnippetOpen}
+      />
+      <InsertSnippetPicker
+        open={insertPickerOpen}
+        onOpenChange={setInsertPickerOpen}
+        pending={pendingInsert}
       />
     </>
   );

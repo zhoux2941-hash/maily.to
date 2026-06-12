@@ -47,6 +47,47 @@ export interface Database {
           }
         ]
       }
+      snippets: {
+        Row: {
+          content: Json
+          created_at: string | null
+          id: string
+          name: string
+          schema: Json | null
+          updated_at: string | null
+          user_id: string
+          version: number | null
+        }
+        Insert: {
+          content: Json
+          created_at?: string | null
+          id?: string
+          name: string
+          schema?: Json | null
+          updated_at?: string | null
+          user_id: string
+          version?: number | null
+        }
+        Update: {
+          content?: Json
+          created_at?: string | null
+          id?: string
+          name?: string
+          schema?: Json | null
+          updated_at?: string | null
+          user_id?: string
+          version?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "snippets_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
     }
     Views: {
       [_ in never]: never

@@ -28,11 +28,13 @@ import juice from 'juice';
 import type {
   FontProps,
   RendererThemeOptions as ThemeOptions,
+  VariableSchema,
 } from '@maily-to/shared';
 import {
   DEFAULT_RENDERER_THEME as DEFAULT_THEME,
   DEFAULT_FONT,
   DEFAULT_LINK_TEXT_COLOR,
+  extractVariableSchema,
 } from '@maily-to/shared';
 import { Preheader } from './preheader';
 
@@ -259,6 +261,16 @@ export class Maily {
 
   constructor(content: JSONContent = { type: 'doc', content: [] }) {
     this.content = content;
+  }
+
+  /**
+   * `getVariableSchema` derives the document's external variable schema (names,
+   * kinds, required-ness, and declared fallbacks) straight from the content.
+   * It is the same schema the editor and validation surfaces use, so payload
+   * validation agrees with the names render will actually resolve.
+   */
+  getVariableSchema(): VariableSchema {
+    return extractVariableSchema(this.content);
   }
 
   setPreviewText(preview?: string | JSONContent) {

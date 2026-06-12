@@ -1,4 +1,5 @@
-import type { FocusPosition, Editor as TiptapEditor } from '@tiptap/core';
+import type { FocusPosition, JSONContent, Editor as TiptapEditor } from '@tiptap/core';
+import type { BlockGroupItem } from '@maily-to/core';
 import { Loader2Icon } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { cn } from '~/lib/classname';
@@ -14,10 +15,13 @@ type EmailEditorProps = {
   defaultContent: Database['public']['Tables']['mails']['Row']['content'];
   setEditor: (editor: TiptapEditor) => void;
   autofocus?: FocusPosition;
+  blocks?: BlockGroupItem[];
+  onSaveAsSnippet?: (sectionJson: JSONContent) => void;
 };
 
 export function EmailEditor(props: EmailEditorProps) {
-  const { defaultContent, setEditor, autofocus } = props;
+  const { defaultContent, setEditor, autofocus, blocks, onSaveAsSnippet } =
+    props;
 
   const [isLoading, setIsLoading] = useState(true);
 
@@ -41,6 +45,8 @@ export function EmailEditor(props: EmailEditorProps) {
             autofocus,
             immediatelyRender: false,
           }}
+          blocks={blocks}
+          onSaveAsSnippet={onSaveAsSnippet}
           contentJson={
             defaultContent ? JSON.parse(defaultContent as string) : null
           }

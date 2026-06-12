@@ -555,4 +555,68 @@ describe('render', () => {
       expect(result).toBe('Order #ORD-789 for Alice Smith');
     });
   });
+
+  describe('variable schema', () => {
+    it('resolves a namespaced variable name against a namespaced payload key', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'variable',
+                attrs: { id: 'welcome__firstName', fallback: 'Buddy' },
+              },
+            ],
+          },
+        ],
+      };
+
+      const maily = new Maily(content);
+      maily.setVariableValue('welcome__firstName', 'Ada');
+      const result = await maily.render({ plainText: true });
+
+      expect(result).toBe('Ada');
+    });
+
+    it('derives kinds for variable, each, and showIfKey (excluding item-local vars)', () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'variable', attrs: { id: 'firstName' } }],
+          },
+          {
+            type: 'section',
+            attrs: { showIfKey: 'isVip' },
+            content: [
+              {
+                type: 'repeat',
+                attrs: { each: 'items' },
+                content: [
+                  {
+                    type: 'paragraph',
+                    content: [{ type: 'variable', attrs: { id: 'name' } }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+
+      const schema = new Maily(content).getVariableSchema();
+      const byName = Object.fromEntries(
+        schema.variables.map((v) => [v.name, v])
+      );
+
+      expect(byName.firstName?.kind).toBe('string');
+      expect(byName.isVip?.kind).toBe('boolean');
+      expect(byName.items?.kind).toBe('array');
+      // an item-local variable inside the repeat is not external
+      expect(byName.name).toBeUndefined();
+    });
+  });
 });

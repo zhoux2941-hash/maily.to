@@ -29,6 +29,10 @@ import {
 import { cn } from './utils/classname';
 import { replaceDeprecatedNode } from './utils/replace-deprecated';
 
+export * from './utils/snippet';
+export { DEFAULT_SLASH_COMMANDS } from './extensions/slash-command/default-slash-commands';
+export type { BlockItem, BlockGroupItem, CommandProps } from '../blocks/types';
+
 type ParitialMailContextType = Partial<MailyContextType>;
 
 export type EditorProps = {
@@ -134,7 +138,11 @@ export function Editor(props: EditorProps) {
   }
 
   return (
-    <MailyProvider placeholderUrl={placeholderUrl}>
+    <MailyProvider
+      placeholderUrl={placeholderUrl}
+      blocks={blocks}
+      onSaveAsSnippet={props.onSaveAsSnippet}
+    >
       <div
         id="mly-editor"
         className={cn(

@@ -1,7 +1,7 @@
 import { deleteNode } from '@/editor/utils/delete-node';
 import { isTextSelected } from '@/editor/utils/is-text-selected';
 import { BubbleMenu, findChildren } from '@tiptap/react';
-import { ChevronUp, Trash } from 'lucide-react';
+import { BookmarkPlus, ChevronUp, Trash } from 'lucide-react';
 import { useCallback } from 'react';
 import { sticky } from 'tippy.js';
 import { getRenderContainer } from '../../utils/get-render-container';
@@ -22,6 +22,8 @@ import { TooltipProvider } from '../ui/tooltip';
 import { useSectionState } from './use-section-state';
 import { getClosestNodeByName } from '@/editor/utils/columns';
 import { spacing } from '@/editor/utils/spacing';
+import { getActiveSectionJSON } from '@/editor/utils/snippet';
+import { useMailyContext } from '../../provider';
 
 export function SectionBubbleMenu(props: EditorBubbleMenuProps) {
   const { appendTo, editor } = props;
@@ -83,6 +85,7 @@ export function SectionBubbleMenu(props: EditorBubbleMenuProps) {
     pluginKey: 'sectionBubbleMenu',
   };
 
+  const { onSaveAsSnippet } = useMailyContext();
   const state = useSectionState(editor);
 
   const borderRadiusOptions = [
@@ -244,6 +247,22 @@ export function SectionBubbleMenu(props: EditorBubbleMenuProps) {
             deleteNode(editor, 'section');
           }}
         />
+
+        {onSaveAsSnippet ? (
+          <>
+            <Divider />
+            <BubbleMenuButton
+              icon={BookmarkPlus}
+              tooltip="Save as snippet"
+              command={() => {
+                const sectionJson = getActiveSectionJSON(editor);
+                if (sectionJson) {
+                  onSaveAsSnippet(sectionJson);
+                }
+              }}
+            />
+          </>
+        ) : null}
 
         <Divider />
 

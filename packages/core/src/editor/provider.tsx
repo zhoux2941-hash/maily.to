@@ -2,6 +2,7 @@
 
 import { BlockGroupItem } from '@/blocks/types';
 import { createContext, PropsWithChildren, useContext } from 'react';
+import type { JSONContent } from '@tiptap/core';
 import { DEFAULT_SLASH_COMMANDS } from './extensions/slash-command/default-slash-commands';
 
 export const DEFAULT_PLACEHOLDER_URL = 'https://maily.to/';
@@ -9,6 +10,11 @@ export const DEFAULT_PLACEHOLDER_URL = 'https://maily.to/';
 export type MailyContextType = {
   placeholderUrl?: string;
   blocks?: BlockGroupItem[];
+  /**
+   * Called when the user chooses "Save as snippet" on a section. Receives the
+   * section's JSON. Supplied by the host app, which handles persistence.
+   */
+  onSaveAsSnippet?: (sectionJson: JSONContent) => void;
 };
 
 export const MailyContext = createContext<MailyContextType>({

@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm --filter @maily-to/shared test)",
+      "Bash(ls node_modules/.bin/vitest*)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm --filter @maily-to/shared build)",
+      "Bash(pnpm --filter @maily-to/render test)",
+      "Bash(pnpm --filter @maily-to/core build)",
+      "Bash(pnpm --filter @maily-to/web typecheck)",
+      "Bash(pnpm --filter @maily-to/render build)",
+      "Bash(pnpm test:*)",
+      "Bash(pnpm lint:*)",
+      "Bash(pnpm --filter @maily-to/core lint)",
+      "Bash(pnpm --filter @maily-to/web build)"
+    ]
+  }
+}
