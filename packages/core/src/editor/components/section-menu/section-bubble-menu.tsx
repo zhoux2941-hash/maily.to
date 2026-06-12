@@ -14,6 +14,7 @@ import { MarginIcon } from '../icons/margin-icon';
 import { PaddingIcon } from '../icons/padding-icon';
 import { Popover, PopoverContent, PopoverTrigger } from '../popover';
 import { ShowPopover } from '../show-popover';
+import { SaveSnippetButton } from '../../snippets/save-snippet-button';
 import { EditorBubbleMenuProps } from '../text-menu/text-bubble-menu';
 import { ColorPicker } from '../ui/color-picker';
 import { Divider } from '../ui/divider';
@@ -256,6 +257,10 @@ export function SectionBubbleMenu(props: EditorBubbleMenuProps) {
           }}
           editor={editor}
         />
+
+        <Divider />
+
+        <SaveSnippetButton editor={editor} />
 
         {state.isColumnsActive && (
           <>

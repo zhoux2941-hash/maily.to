@@ -48,6 +48,7 @@
   "devDependencies": {
     "@antfu/utils": "^9.2.0",
     "@babel/preset-react": "^7.27.1",
+    "@maily-to/core": "workspace:*",
     "@maily-to/shared": "workspace:*",
     "@tiptap/core": "^2.11.5",
     "@types/react": "^19.1.10",
