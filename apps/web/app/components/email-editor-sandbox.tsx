@@ -18,6 +18,7 @@ import { DeleteEmailDialog } from './delete-email-dialog';
 import { EmailEditor } from './email-editor';
 import { PreviewEmailDialog } from './preview-email-dialog';
 import { PreviewTextInfo } from './preview-text-info';
+import { SendHistoryDialog } from './send-history-dialog';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import defaultEmailJSON from '~/lib/default-editor-json.json';
@@ -93,6 +94,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           to,
           replyTo,
           content: JSON.stringify(json),
+          templateId: template?.id,
         });
       },
     });
@@ -130,6 +132,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             )}
             Send Email
           </button>
+          {template?.id && <SendHistoryDialog templateId={template.id} />}
         </div>
 
         {!template?.id && showSaveButton && (
