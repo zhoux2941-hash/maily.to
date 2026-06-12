@@ -42,6 +42,13 @@ interface NodeOptions {
   next?: JSONContent;
 
   payloadValue?: PayloadValue;
+
+  /**
+   * Child-index path from the document root to the current node,
+   * e.g. `[0, 2, 1]` means `doc.content[0].content[2].content[1]`.
+   * Used to attribute link-rewrite errors back to a template node.
+   */
+  path?: number[];
 }
 
 export interface MarkType {
@@ -134,6 +141,14 @@ export interface MailyConfig {
    * ```
    */
   theme?: Partial<ThemeOptions>;
+  /**
+   * The link rewrite strategy applied to every clickable link at render time
+   * (add query params, replace the domain, append tracking params, or a custom
+   * transform). Applied after variable and `setLinkValue` resolution.
+   *
+   * Default: `undefined`
+   */
+  linkRewrite?: LinkRewriteStrategy;
 }
 
 const CODE_FONT_FAMILY =
@@ -234,6 +249,97 @@ export type LinkValues = Map<string, string>;
 export type PayloadValue = Record<string, any> | boolean;
 export type PayloadValues = Map<string, PayloadValue>;
 
+/**
+ * Identifies which kind of node a rewritten URL came from. Useful for
+ * conditional rewriting inside a `transform` and for error attribution.
+ */
+export type LinkSource = 'link' | 'button' | 'linkCard' | 'image' | 'inlineImage';
+
+export interface DomainReplacement {
+  /** The host to match against, e.g. `example.com`. */
+  from: string;
+  /** The host to replace it with, e.g. `links.example.com`. */
+  to: string;
+}
+
+export interface LinkRewriteContext {
+  /** The URL exactly as authored in the template. */
+  originalUrl: string;
+  /** The URL after variable and `setLinkValue` resolution, before rewriting. */
+  resolvedUrl: string;
+  /** Which kind of node the URL came from. */
+  source: LinkSource;
+  /** The template node that owns the URL. */
+  node: JSONContent;
+  /** Child-index path from the document root to the node, e.g. `[0, 2, 1]`. */
+  path: number[];
+}
+
+/**
+ * A template-level policy applied to every clickable link at render time.
+ * The declarative steps run in order (`replaceDomain` → `addQuery` →
+ * `trackingParams`), followed by the optional `transform` escape hatch. The
+ * strategy is applied *after* variable and `setLinkValue` resolution, so
+ * variable links and links inside `repeat` items are rewritten too, and the
+ * result flows identically into the HTML and plain-text output.
+ */
+export interface LinkRewriteStrategy {
+  /**
+   * Replace the host of matching links. Provide a single mapping or an array.
+   * A mapping applies when `new URL(href).host === from`.
+   */
+  replaceDomain?: DomainReplacement | DomainReplacement[];
+  /** Query parameters to set on every rewritten link. */
+  addQuery?: Record<string, string>;
+  /**
+   * Tracking parameters (e.g. `utm_*`) to set on every rewritten link.
+   * Applied after `addQuery`.
+   */
+  trackingParams?: Record<string, string>;
+  /**
+   * Custom transform applied last, after the declarative steps. Receives the
+   * URL produced so far and must return the final URL. If the returned URL is
+   * invalid, a `LinkRewriteError` is thrown for the owning node.
+   */
+  transform?: (url: string, context: LinkRewriteContext) => string;
+}
+
+export interface LinkRewriteErrorOptions {
+  source: LinkSource;
+  node: JSONContent;
+  path: number[];
+  originalUrl: string;
+  rewrittenUrl: string;
+}
+
+/**
+ * Thrown when a link-rewrite strategy produces an invalid URL. Carries the
+ * owning template node, its child-index path, and both URLs so the error can
+ * be surfaced on the specific node that caused it.
+ */
+export class LinkRewriteError extends Error {
+  readonly source: LinkSource;
+  readonly node: JSONContent;
+  readonly path: number[];
+  readonly originalUrl: string;
+  readonly rewrittenUrl: string;
+
+  constructor(options: LinkRewriteErrorOptions) {
+    const { source, node, path, originalUrl, rewrittenUrl } = options;
+    super(
+      `Link rewrite produced an invalid URL "${rewrittenUrl}" for node "${
+        node.type ?? 'unknown'
+      }" (source: ${source}) at path [${path.join(', ')}]. Original URL: "${originalUrl}".`
+    );
+    this.name = 'LinkRewriteError';
+    this.source = source;
+    this.node = node;
+    this.path = path;
+    this.originalUrl = originalUrl;
+    this.rewrittenUrl = rewrittenUrl;
+  }
+}
+
 export class Maily {
   readonly preheader = new Preheader(this);
 
@@ -251,6 +357,7 @@ export class Maily {
   private shouldReplaceVariableValues = false;
   private variableValues: VariableValues = new Map();
   private linkValues: LinkValues = new Map();
+  private linkRewrite: LinkRewriteStrategy | undefined;
   private openTrackingPixel: string | undefined;
   private payloadValues: PayloadValues = new Map();
   private marksOrder = ['underline', 'bold', 'italic', 'textStyle', 'link'];
@@ -324,6 +431,16 @@ export class Maily {
     Object.entries(values).forEach(([link, value]) => {
       this.setLinkValue(link, value);
     });
+  }
+
+  /**
+   * `setLinkRewrite` sets the template-level link rewrite strategy. Pass
+   * `undefined` to clear it.
+   *
+   * @param strategy - The link rewrite strategy
+   */
+  setLinkRewrite(strategy?: LinkRewriteStrategy) {
+    this.linkRewrite = strategy;
   }
 
   setPayloadValue(key: string, value: PayloadValue) {
@@ -455,6 +572,7 @@ export class Maily {
         prev: nodes[index - 1],
         next: nodes[index + 1],
         parent: node,
+        path: [index],
       };
 
       const component = this.renderNode(node, nodeOptions);
@@ -599,6 +717,7 @@ export class Maily {
           ...options,
           next: allNodes[index + 1],
           prev: allNodes[index - 1],
+          path: [...(options?.path ?? []), index],
         });
         if (!component) {
           return null;
@@ -761,6 +880,14 @@ export class Maily {
       href = this.linkValues.get(href) || href;
     }
 
+    href = this.applyLinkRewrite(
+      href,
+      'link',
+      { type: 'link', attrs },
+      attrs?.href || '#',
+      options?.path
+    );
+
     return (
       <Link
         href={href}
@@ -798,6 +925,86 @@ export class Maily {
       this.variableValues.get(linkWithoutProtocol) ??
       href
     );
+  }
+
+  /**
+   * `applyLinkRewrite` applies the configured link rewrite strategy to an
+   * already-resolved URL (i.e. after variable / `setLinkValue` resolution).
+   *
+   * Non-rewritable URLs are passed through untouched: empty strings, anchors
+   * (`#...`), `mailto:` / `tel:` links, and anything that is not a parseable
+   * absolute URL (such as an unresolved `{{variable}}` placeholder in preview
+   * mode). This guarantees preview rendering never throws.
+   *
+   * The declarative steps run in order (replaceDomain → addQuery →
+   * trackingParams) followed by the optional `transform`. If the final URL is
+   * invalid, a `LinkRewriteError` is thrown carrying the owning node so the
+   * failure can be surfaced on the template node.
+   */
+  private applyLinkRewrite(
+    resolvedUrl: string,
+    source: LinkSource,
+    node: JSONContent,
+    originalUrl: string,
+    path: number[] = []
+  ): string {
+    const strategy = this.linkRewrite;
+    if (!strategy || !resolvedUrl) {
+      return resolvedUrl;
+    }
+
+    if (
+      resolvedUrl.startsWith('#') ||
+      resolvedUrl.startsWith('mailto:') ||
+      resolvedUrl.startsWith('tel:') ||
+      !this.isValidUrl(resolvedUrl)
+    ) {
+      return resolvedUrl;
+    }
+
+    const url = new URL(resolvedUrl);
+
+    const replacements = strategy.replaceDomain
+      ? Array.isArray(strategy.replaceDomain)
+        ? strategy.replaceDomain
+        : [strategy.replaceDomain]
+      : [];
+    for (const { from, to } of replacements) {
+      if (url.host === from) {
+        url.host = to;
+      }
+    }
+
+    for (const [key, value] of Object.entries(strategy.addQuery ?? {})) {
+      url.searchParams.set(key, value);
+    }
+    for (const [key, value] of Object.entries(strategy.trackingParams ?? {})) {
+      url.searchParams.set(key, value);
+    }
+
+    let finalUrl = url.toString();
+
+    if (strategy.transform) {
+      finalUrl = strategy.transform(finalUrl, {
+        originalUrl,
+        resolvedUrl,
+        source,
+        node,
+        path,
+      });
+    }
+
+    if (!this.isValidUrl(finalUrl)) {
+      throw new LinkRewriteError({
+        source,
+        node,
+        path,
+        originalUrl,
+        rewrittenUrl: finalUrl,
+      });
+    }
+
+    return finalUrl;
   }
 
   private heading(node: JSONContent, options?: NodeOptions): JSX.Element {
@@ -1034,9 +1241,10 @@ export class Maily {
       options
     );
 
-    const href = isUrlVariable
+    let href = isUrlVariable
       ? this.variableUrlValue(url, options)
       : this.linkValues.get(url) || url;
+    href = this.applyLinkRewrite(href, 'button', node, url, options?.path);
     const text = isTextVariable ? this.variableUrlValue(_text, options) : _text;
 
     paddingTop += 2;
@@ -1168,6 +1376,15 @@ export class Maily {
     src = isSrcVariable ? this.variableUrlValue(src, options) : src;
     externalLink = isExternalLinkVariable
       ? this.variableUrlValue(externalLink, options)
+      : externalLink;
+    externalLink = externalLink
+      ? this.applyLinkRewrite(
+          externalLink,
+          'image',
+          node,
+          attrs?.externalLink || '',
+          options?.path
+        )
       : externalLink;
 
     // Handle width value
@@ -1305,8 +1522,15 @@ export class Maily {
 
     const { title, description, link, linkTitle, image, badgeText, subTitle } =
       attrs || {};
-    const href =
+    let href =
       this.linkValues.get(link) || this.variableValues.get(link) || link || '#';
+    href = this.applyLinkRewrite(
+      href,
+      'linkCard',
+      node,
+      link || '#',
+      options?.path
+    );
 
     return (
       <a
@@ -1786,6 +2010,15 @@ export class Maily {
     src = isSrcVariable ? this.variableUrlValue(src, options) : src;
     externalLink = isExternalLinkVariable
       ? this.variableUrlValue(externalLink, options)
+      : externalLink;
+    externalLink = externalLink
+      ? this.applyLinkRewrite(
+          externalLink,
+          'inlineImage',
+          node,
+          attrs?.externalLink || '',
+          options?.path
+        )
       : externalLink;
 
     const image = (

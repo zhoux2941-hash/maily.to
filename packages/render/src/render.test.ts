@@ -1,4 +1,4 @@
-import { Maily, render } from './index';
+import { Maily, render, LinkRewriteError } from './index';
 import { Preheader } from './preheader';
 
 describe('render', () => {
@@ -399,6 +399,207 @@ describe('render', () => {
 
     expect(result).toContain('https://example.com/first');
     expect(result).toContain('https://example.com/second');
+  });
+
+  describe('link rewrite strategy', () => {
+    const linkDoc = (href: string, isUrlVariable = false) => ({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              marks: [
+                {
+                  type: 'link',
+                  attrs: {
+                    href,
+                    target: '_blank',
+                    rel: 'noopener noreferrer nofollow',
+                    ...(isUrlVariable ? { isUrlVariable: true } : {}),
+                  },
+                },
+              ],
+              text: 'Click here',
+            },
+          ],
+        },
+      ],
+    });
+
+    it('replaces the domain of a link mark', async () => {
+      const maily = new Maily(linkDoc('https://example.com/path'));
+      maily.setLinkRewrite({
+        replaceDomain: { from: 'example.com', to: 'links.example.com' },
+      });
+      const html = await maily.render();
+      expect(html).toContain('https://links.example.com/path');
+    });
+
+    it('appends addQuery and trackingParams to a button URL', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'button',
+            attrs: {
+              text: 'Go',
+              url: 'https://example.com/buy',
+              alignment: 'left',
+              variant: 'filled',
+            },
+          },
+        ],
+      };
+      const maily = new Maily(content);
+      maily.setLinkRewrite({
+        addQuery: { ref: 'email' },
+        trackingParams: { utm_source: 'newsletter', utm_medium: 'email' },
+      });
+      const html = await maily.render();
+      expect(html).toContain('ref=email');
+      expect(html).toContain('utm_source=newsletter');
+      expect(html).toContain('utm_medium=email');
+    });
+
+    it('applies the transform escape hatch last', async () => {
+      const maily = new Maily(linkDoc('https://example.com/'));
+      maily.setLinkRewrite({
+        addQuery: { a: '1' },
+        transform: (url) => `${url}#section`,
+      });
+      const html = await maily.render();
+      expect(html).toContain('a=1');
+      expect(html).toContain('#section');
+    });
+
+    it('rewrites a variable link after it is resolved', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'button',
+            attrs: {
+              text: 'Unsubscribe',
+              url: 'unsubscribe_url',
+              isUrlVariable: true,
+              alignment: 'left',
+              variant: 'filled',
+            },
+          },
+        ],
+      };
+      const maily = new Maily(content);
+      maily.setVariableValue('unsubscribe_url', 'https://example.com/u/123');
+      maily.setLinkRewrite({ trackingParams: { utm_source: 'news' } });
+      const result = await maily.render({ plainText: true });
+      expect(result).toContain('https://example.com/u/123');
+      expect(result).toContain('utm_source=news');
+    });
+
+    it('rewrites links inside a repeat per item', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'repeat',
+            attrs: { each: 'links' },
+            content: [
+              {
+                type: 'paragraph',
+                content: [
+                  {
+                    type: 'text',
+                    marks: [
+                      {
+                        type: 'link',
+                        attrs: { href: 'https://url', isUrlVariable: true },
+                      },
+                    ],
+                    text: 'Click here',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      const maily = new Maily(content);
+      maily.setPayloadValue('links', [
+        { url: 'https://example.com/first' },
+        { url: 'https://example.com/second' },
+      ]);
+      maily.setLinkRewrite({ addQuery: { ref: 'r' } });
+      const result = await maily.render({ plainText: true });
+      expect(result).toContain('https://example.com/first?ref=r');
+      expect(result).toContain('https://example.com/second?ref=r');
+    });
+
+    it('produces the same rewritten URL in HTML and plain text', async () => {
+      const strategy = { trackingParams: { utm_source: 'x' } };
+      const htmlMaily = new Maily(linkDoc('https://example.com/p'));
+      htmlMaily.setLinkRewrite(strategy);
+      const textMaily = new Maily(linkDoc('https://example.com/p'));
+      textMaily.setLinkRewrite(strategy);
+
+      const html = await htmlMaily.render();
+      const text = await textMaily.render({ plainText: true });
+
+      const rewritten = 'https://example.com/p?utm_source=x';
+      expect(html).toContain(rewritten);
+      expect(text).toContain(rewritten);
+    });
+
+    it('composes with setLinkValue (mapping first, then rewrite)', async () => {
+      const maily = new Maily(linkDoc('https://maily.to'));
+      maily.setLinkValue('https://maily.to', 'https://track.example.com/abc');
+      maily.setLinkRewrite({ addQuery: { ref: 'email' } });
+      const result = await maily.render({ plainText: true });
+      expect(result).toContain('https://track.example.com/abc?ref=email');
+    });
+
+    it('does not rewrite or throw for unresolved variable placeholders', async () => {
+      // No variable values set -> link renders as a `{{...}}` placeholder,
+      // which is not a parseable URL and must be passed through untouched.
+      const maily = new Maily(linkDoc('var_link', true));
+      maily.setLinkRewrite({
+        addQuery: { ref: 'email' },
+        transform: () => {
+          throw new Error('transform should not run for placeholders');
+        },
+      });
+      const result = await maily.render({ plainText: true });
+      expect(result).toContain('{{var_link}}');
+      expect(result).not.toContain('ref=email');
+    });
+
+    it('skips mailto: links by default', async () => {
+      const maily = new Maily(linkDoc('mailto:hi@example.com'));
+      maily.setLinkRewrite({ addQuery: { ref: 'email' } });
+      const html = await maily.render();
+      expect(html).toContain('mailto:hi@example.com');
+      expect(html).not.toContain('ref=email');
+    });
+
+    it('throws LinkRewriteError with node info when the result is invalid', async () => {
+      const maily = new Maily(linkDoc('https://example.com/'));
+      maily.setLinkRewrite({ transform: () => 'not a valid url' });
+
+      let error: unknown;
+      try {
+        await maily.render();
+      } catch (err) {
+        error = err;
+      }
+
+      expect(error).toBeInstanceOf(LinkRewriteError);
+      const e = error as LinkRewriteError;
+      expect(e.source).toBe('link');
+      expect(e.rewrittenUrl).toBe('not a valid url');
+      expect(e.node.type).toBe('link');
+      expect(e.path).toEqual([0, 0]);
+    });
   });
 
   describe('preheader', () => {
