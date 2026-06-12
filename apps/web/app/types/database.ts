@@ -47,6 +47,87 @@ export interface Database {
           }
         ]
       }
+      email_test_snapshots: {
+        Row: {
+          created_at: string | null
+          error_message: string | null
+          from_email: string
+          html: string
+          id: string
+          locale: string | null
+          payload: Json | null
+          preview_text: string | null
+          profile_name: string | null
+          provider: string | null
+          reply_to: string | null
+          status: string
+          subject: string
+          template_id: string | null
+          template_title: string | null
+          text: string | null
+          theme: Json | null
+          to_email: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          error_message?: string | null
+          from_email: string
+          html: string
+          id?: string
+          locale?: string | null
+          payload?: Json | null
+          preview_text?: string | null
+          profile_name?: string | null
+          provider?: string | null
+          reply_to?: string | null
+          status?: string
+          subject: string
+          template_id?: string | null
+          template_title?: string | null
+          text?: string | null
+          theme?: Json | null
+          to_email: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          error_message?: string | null
+          from_email?: string
+          html?: string
+          id?: string
+          locale?: string | null
+          payload?: Json | null
+          preview_text?: string | null
+          profile_name?: string | null
+          provider?: string | null
+          reply_to?: string | null
+          status?: string
+          subject?: string
+          template_id?: string | null
+          template_title?: string | null
+          text?: string | null
+          theme?: Json | null
+          to_email?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_test_snapshots_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "mails"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_test_snapshots_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
     }
     Views: {
       [_ in never]: never

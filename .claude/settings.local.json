@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm --filter @maily-to/web typecheck)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm exec:*)"
+    ]
+  }
+}

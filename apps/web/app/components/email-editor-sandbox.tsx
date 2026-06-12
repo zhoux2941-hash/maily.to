@@ -6,9 +6,10 @@ import {
   SaveIcon,
   XIcon,
   AsteriskIcon,
+  HistoryIcon,
 } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate, useRevalidator } from 'react-router';
+import { Link, useNavigate, useRevalidator } from 'react-router';
 import { toast } from 'sonner';
 import { cn } from '~/lib/classname';
 import { FetchError, httpPost } from '~/lib/http';
@@ -25,6 +26,7 @@ import {
   ApiKeyConfigDialog,
   apiKeyQueryOptions,
 } from './api-key-config-dialog';
+import { DEFAULT_EDITOR_THEME } from '@maily-to/shared';
 
 type UpdateTemplateData = {
   title: string;
@@ -58,6 +60,10 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
 
+  const [profileName, setProfileName] = useState('');
+  const [locale, setLocale] = useState('');
+  const [testDataJSON, setTestDataJSON] = useState('');
+
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
       mutationFn: (data: UpdateTemplateData) => {
@@ -86,13 +92,52 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           throw new FetchError(400, 'Editor content is empty');
         }
 
-        return httpPost(`/api/v1/emails/send`, {
+        const content = JSON.stringify(json);
+
+        // Anonymous playground send: keep the existing, un-recorded endpoint.
+        if (!template?.id) {
+          return httpPost(`/api/v1/emails/send`, {
+            subject,
+            previewText,
+            from,
+            to,
+            replyTo,
+            content,
+          });
+        }
+
+        // Authenticated, template-scoped send: parse the optional test-data
+        // payload, then record a frozen snapshot via the snapshot endpoint.
+        let payload: Record<string, unknown> | undefined;
+        const trimmedTestData = testDataJSON.trim();
+        if (trimmedTestData) {
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(trimmedTestData);
+          } catch {
+            throw new FetchError(400, 'Test data must be valid JSON');
+          }
+          if (
+            typeof parsed !== 'object' ||
+            parsed === null ||
+            Array.isArray(parsed)
+          ) {
+            throw new FetchError(400, 'Test data must be a JSON object');
+          }
+          payload = parsed as Record<string, unknown>;
+        }
+
+        return httpPost(`/api/v1/templates/${template.id}/test-sends`, {
           subject,
           previewText,
           from,
           to,
           replyTo,
-          content: JSON.stringify(json),
+          content,
+          theme: DEFAULT_EDITOR_THEME,
+          payload,
+          profileName: profileName.trim() || undefined,
+          locale: locale.trim() || undefined,
         });
       },
     });
@@ -178,6 +223,14 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
 
         {template?.id && (
           <div className="flex items-center gap-1.5">
+            <Link
+              className="flex min-h-[28px] items-center justify-center rounded-md border border-gray-200 bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 max-lg:w-7"
+              to={`/history?templateId=${template.id}`}
+              title="Send history"
+            >
+              <HistoryIcon className="inline-block size-4 shrink-0 lg:mr-1" />
+              <span className="hidden lg:inline-block">History</span>
+            </Link>
             <DeleteEmailDialog templateId={template.id} />
             <button
               className={cn(
@@ -314,6 +367,48 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             <PreviewTextInfo />
           </span>
         </div>
+
+        {template?.id && (
+          <div className="mt-4 space-y-3 border-t border-gray-200 pt-4">
+            <div className="flex items-center gap-1.5">
+              <Label className="flex grow items-center font-normal">
+                <span className="w-20 shrink-0 font-normal text-gray-600">
+                  Profile
+                </span>
+                <Input
+                  className="h-auto rounded-none border-none py-2.5 font-normal focus-visible:ring-0 focus-visible:ring-offset-0"
+                  placeholder="Optional label for this test data"
+                  type="text"
+                  value={profileName}
+                  onChange={(event) => setProfileName(event.target.value)}
+                />
+              </Label>
+              <Label className="flex grow items-center font-normal">
+                <span className="w-20 shrink-0 font-normal text-gray-600">
+                  Locale
+                </span>
+                <Input
+                  className="h-auto rounded-none border-none py-2.5 font-normal focus-visible:ring-0 focus-visible:ring-offset-0"
+                  placeholder="e.g. en"
+                  type="text"
+                  value={locale}
+                  onChange={(event) => setLocale(event.target.value)}
+                />
+              </Label>
+            </div>
+            <Label className="flex flex-col gap-1.5 font-normal">
+              <span className="font-normal text-gray-600">
+                Test data (JSON)
+              </span>
+              <textarea
+                className="min-h-[96px] w-full rounded-md border border-gray-200 p-2.5 font-mono text-sm focus-visible:border-gray-400 focus-visible:outline-none"
+                placeholder={'{\n  "name": "Arik"\n}'}
+                value={testDataJSON}
+                onChange={(event) => setTestDataJSON(event.target.value)}
+              />
+            </Label>
+          </div>
+        )}
       </div>
 
       <EmailEditor
