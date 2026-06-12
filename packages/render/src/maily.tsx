@@ -234,6 +234,52 @@ export type LinkValues = Map<string, string>;
 export type PayloadValue = Record<string, any> | boolean;
 export type PayloadValues = Map<string, PayloadValue>;
 
+/**
+ * Identifies which node/mark type a link belongs to.
+ * Used for match filtering and error traceability.
+ */
+export type LinkContext =
+  | 'link'
+  | 'button'
+  | 'linkCard'
+  | 'image'
+  | 'inlineImage';
+
+/**
+ * Context passed to each rewrite rule, providing full traceability
+ * back to the source template node.
+ */
+export interface RewriteContext {
+  linkContext: LinkContext;
+  originalUrl: string;
+  resolvedUrl: string;
+  node: JSONContent;
+  isVariable: boolean;
+}
+
+/**
+ * A single rewrite error collected during rendering.
+ */
+export interface RewriteError {
+  ruleName: string;
+  message: string;
+  originalUrl: string;
+  inputUrl: string;
+  linkContext: LinkContext;
+  node: JSONContent;
+  cause?: Error;
+}
+
+/**
+ * A link rewrite rule. Rules are applied in insertion order
+ * after all URL resolution (variable lookup, linkValues lookup).
+ */
+export interface LinkRewriteRule {
+  name: string;
+  match?: (url: string, context: RewriteContext) => boolean;
+  rewrite: (url: string, context: RewriteContext) => string;
+}
+
 export class Maily {
   readonly preheader = new Preheader(this);
 
@@ -256,6 +302,8 @@ export class Maily {
   private marksOrder = ['underline', 'bold', 'italic', 'textStyle', 'link'];
   private meta: MetaDescriptors = DEFAULT_META_TAGS;
   private htmlProps: HtmlProps = DEFAULT_HTML_PROPS;
+  private rewriteRules: LinkRewriteRule[] = [];
+  private rewriteErrors: RewriteError[] = [];
 
   constructor(content: JSONContent = { type: 'doc', content: [] }) {
     this.content = content;
@@ -338,6 +386,44 @@ export class Maily {
     Object.entries(values).forEach(([key, value]) => {
       this.setPayloadValue(key, value);
     });
+  }
+
+  /**
+   * `addLinkRewriteRule` adds a single link rewrite rule.
+   * Rules are applied in insertion order during rendering,
+   * after all URL resolution has completed.
+   *
+   * @param rule - The rewrite rule to add
+   */
+  addLinkRewriteRule(rule: LinkRewriteRule) {
+    this.rewriteRules.push(rule);
+  }
+
+  /**
+   * `addLinkRewriteRules` adds multiple link rewrite rules at once.
+   *
+   * @param rules - The rewrite rules to add
+   */
+  addLinkRewriteRules(rules: LinkRewriteRule[]) {
+    for (const rule of rules) {
+      this.addLinkRewriteRule(rule);
+    }
+  }
+
+  /**
+   * `getRewriteErrors` returns all rewrite errors collected during
+   * the last `render()` or `markup()` call.
+   */
+  getRewriteErrors(): RewriteError[] {
+    return [...this.rewriteErrors];
+  }
+
+  /**
+   * `clearRewriteErrors` clears accumulated rewrite errors.
+   * Called automatically at the start of `markup()`.
+   */
+  clearRewriteErrors() {
+    this.rewriteErrors = [];
   }
 
   /**
@@ -434,6 +520,75 @@ export class Maily {
     }
   }
 
+  /**
+   * Apply all registered rewrite rules to a resolved URL.
+   * Called from every link resolution point in the renderer.
+   *
+   * If a rule fails (throws or produces an invalid URL), it is skipped
+   * and the error is recorded. Subsequent rules continue normally.
+   */
+  private applyLinkRewrites(
+    resolvedUrl: string,
+    context: RewriteContext
+  ): string {
+    if (this.rewriteRules.length === 0) {
+      return resolvedUrl;
+    }
+
+    let currentUrl = resolvedUrl;
+
+    for (const rule of this.rewriteRules) {
+      if (rule.match) {
+        try {
+          if (!rule.match(currentUrl, context)) {
+            continue;
+          }
+        } catch (err) {
+          this.rewriteErrors.push({
+            ruleName: rule.name,
+            message: `match() threw: ${err instanceof Error ? err.message : String(err)}`,
+            originalUrl: context.originalUrl,
+            inputUrl: currentUrl,
+            linkContext: context.linkContext,
+            node: context.node,
+            cause: err instanceof Error ? err : undefined,
+          });
+          continue;
+        }
+      }
+
+      try {
+        const rewritten = rule.rewrite(currentUrl, context);
+
+        if (!this.isValidUrl(rewritten)) {
+          this.rewriteErrors.push({
+            ruleName: rule.name,
+            message: `Rewrite produced an invalid URL: "${rewritten}"`,
+            originalUrl: context.originalUrl,
+            inputUrl: currentUrl,
+            linkContext: context.linkContext,
+            node: context.node,
+          });
+          continue;
+        }
+
+        currentUrl = rewritten;
+      } catch (err) {
+        this.rewriteErrors.push({
+          ruleName: rule.name,
+          message: err instanceof Error ? err.message : String(err),
+          originalUrl: context.originalUrl,
+          inputUrl: currentUrl,
+          linkContext: context.linkContext,
+          node: context.node,
+          cause: err instanceof Error ? err : undefined,
+        });
+      }
+    }
+
+    return currentUrl;
+  }
+
   async render(
     options: RenderOptions = DEFAULT_RENDER_OPTIONS
   ): Promise<string> {
@@ -473,6 +628,7 @@ export class Maily {
    * and return the raw React Tree.
    */
   markup() {
+    this.rewriteErrors = [];
     const jsxNodes = this.children();
 
     const { preview } = this.config;
@@ -761,6 +917,14 @@ export class Maily {
       href = this.linkValues.get(href) || href;
     }
 
+    href = this.applyLinkRewrites(href, {
+      linkContext: 'link',
+      originalUrl: attrs?.href || '#',
+      resolvedUrl: href,
+      node: mark,
+      isVariable: isUrlVariable,
+    });
+
     return (
       <Link
         href={href}
@@ -1034,10 +1198,18 @@ export class Maily {
       options
     );
 
-    const href = isUrlVariable
+    let href = isUrlVariable
       ? this.variableUrlValue(url, options)
       : this.linkValues.get(url) || url;
     const text = isTextVariable ? this.variableUrlValue(_text, options) : _text;
+
+    href = this.applyLinkRewrites(href, {
+      linkContext: 'button',
+      originalUrl: url,
+      resolvedUrl: href,
+      node: node,
+      isVariable: isUrlVariable,
+    });
 
     paddingTop += 2;
     paddingBottom += 2;
@@ -1169,6 +1341,16 @@ export class Maily {
     externalLink = isExternalLinkVariable
       ? this.variableUrlValue(externalLink, options)
       : externalLink;
+
+    if (externalLink) {
+      externalLink = this.applyLinkRewrites(externalLink, {
+        linkContext: 'image',
+        originalUrl: attrs?.externalLink || '',
+        resolvedUrl: externalLink,
+        node: node,
+        isVariable: isExternalLinkVariable,
+      });
+    }
 
     // Handle width value
     const imageWidth = width === 'auto' ? 'auto' : Number(width);
@@ -1305,8 +1487,16 @@ export class Maily {
 
     const { title, description, link, linkTitle, image, badgeText, subTitle } =
       attrs || {};
-    const href =
+    let href =
       this.linkValues.get(link) || this.variableValues.get(link) || link || '#';
+
+    href = this.applyLinkRewrites(href, {
+      linkContext: 'linkCard',
+      originalUrl: link || '#',
+      resolvedUrl: href,
+      node: node,
+      isVariable: false,
+    });
 
     return (
       <a
@@ -1787,6 +1977,16 @@ export class Maily {
     externalLink = isExternalLinkVariable
       ? this.variableUrlValue(externalLink, options)
       : externalLink;
+
+    if (externalLink) {
+      externalLink = this.applyLinkRewrites(externalLink, {
+        linkContext: 'inlineImage',
+        originalUrl: attrs?.externalLink || '',
+        resolvedUrl: externalLink,
+        node: node,
+        isVariable: isExternalLinkVariable,
+      });
+    }
 
     const image = (
       <img

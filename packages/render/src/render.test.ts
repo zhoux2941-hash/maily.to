@@ -555,4 +555,429 @@ describe('render', () => {
       expect(result).toBe('Order #ORD-789 for Alice Smith');
     });
   });
+
+  describe('link rewrite', () => {
+    const linkContent = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              marks: [
+                {
+                  type: 'link',
+                  attrs: {
+                    href: 'https://example.com',
+                    target: '_blank',
+                    rel: 'noopener noreferrer nofollow',
+                    isUrlVariable: false,
+                  },
+                },
+              ],
+              text: 'Click',
+            },
+          ],
+        },
+      ],
+    };
+
+    const buttonContent = {
+      type: 'doc',
+      content: [
+        {
+          type: 'button',
+          attrs: {
+            mailyComponent: 'button',
+            text: 'Go',
+            url: 'https://example.com/btn',
+            isUrlVariable: false,
+            alignment: 'left',
+            variant: 'filled',
+            borderRadius: 'smooth',
+            buttonColor: 'rgb(0, 0, 0)',
+            textColor: 'rgb(255, 255, 255)',
+          },
+        },
+      ],
+    };
+
+    it('should apply rewrite rules to inline links', async () => {
+      const maily = new Maily(linkContent);
+      maily.addLinkRewriteRule({
+        name: 'utm-params',
+        rewrite: (url) => {
+          const u = new URL(url);
+          u.searchParams.set('utm_source', 'email');
+          return u.toString();
+        },
+      });
+
+      const result = await maily.render({ plainText: true });
+      expect(result).toContain('utm_source=email');
+      expect(result).toContain('https://example.com/?utm_source=email');
+    });
+
+    it('should apply rewrite rules to button URLs', async () => {
+      const maily = new Maily(buttonContent);
+      maily.addLinkRewriteRule({
+        name: 'utm-params',
+        rewrite: (url) => {
+          const u = new URL(url);
+          u.searchParams.set('utm_source', 'email');
+          return u.toString();
+        },
+      });
+
+      const result = await maily.render({ plainText: true });
+      expect(result).toContain('https://example.com/btn?utm_source=email');
+    });
+
+    it('should only apply rules when match returns true', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                marks: [
+                  {
+                    type: 'link',
+                    attrs: {
+                      href: 'https://example.com',
+                      target: '_blank',
+                      rel: '',
+                      isUrlVariable: false,
+                    },
+                  },
+                ],
+                text: 'Ex',
+              },
+              {
+                type: 'text',
+                marks: [
+                  {
+                    type: 'link',
+                    attrs: {
+                      href: 'https://other.com',
+                      target: '_blank',
+                      rel: '',
+                      isUrlVariable: false,
+                    },
+                  },
+                ],
+                text: 'Ot',
+              },
+            ],
+          },
+        ],
+      };
+
+      const maily = new Maily(content);
+      maily.addLinkRewriteRule({
+        name: 'domain-specific',
+        match: (url) => url.includes('example.com'),
+        rewrite: (url) => {
+          const u = new URL(url);
+          u.searchParams.set('tracked', '1');
+          return u.toString();
+        },
+      });
+
+      const result = await maily.render({ plainText: true });
+      expect(result).toContain('example.com/?tracked=1');
+      expect(result).not.toContain('other.com/?tracked=1');
+    });
+
+    it('should apply multiple rules in insertion order', async () => {
+      const maily = new Maily(linkContent);
+      maily.addLinkRewriteRule({
+        name: 'replace-domain',
+        rewrite: (url) => url.replace('example.com', 'prod.example.com'),
+      });
+      maily.addLinkRewriteRule({
+        name: 'add-param',
+        rewrite: (url) => {
+          const u = new URL(url);
+          u.searchParams.set('ref', 'newsletter');
+          return u.toString();
+        },
+      });
+
+      const result = await maily.render({ plainText: true });
+      expect(result).toContain('https://prod.example.com/?ref=newsletter');
+    });
+
+    it('should rewrite variable links after resolution', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                marks: [
+                  {
+                    type: 'link',
+                    attrs: {
+                      href: 'https://my_link',
+                      target: '_blank',
+                      rel: '',
+                      isUrlVariable: true,
+                    },
+                  },
+                ],
+                text: 'Click',
+              },
+            ],
+          },
+        ],
+      };
+
+      const maily = new Maily(content);
+      maily.setVariableValue('my_link', 'https://example.com/resolved');
+      maily.addLinkRewriteRule({
+        name: 'add-param',
+        rewrite: (url) => `${url}?tracked=true`,
+      });
+
+      const result = await maily.render({ plainText: true });
+      expect(result).toContain('https://example.com/resolved?tracked=true');
+    });
+
+    it('should rewrite links inside repeat blocks', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'repeat',
+            attrs: { each: 'items' },
+            content: [
+              {
+                type: 'paragraph',
+                content: [
+                  {
+                    type: 'text',
+                    marks: [
+                      {
+                        type: 'link',
+                        attrs: {
+                          href: 'https://url',
+                          target: '_blank',
+                          rel: '',
+                          isUrlVariable: true,
+                        },
+                      },
+                    ],
+                    text: 'Link',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+
+      const maily = new Maily(content);
+      maily.setPayloadValue('items', [
+        { url: 'https://example.com/first' },
+        { url: 'https://example.com/second' },
+      ]);
+      maily.addLinkRewriteRule({
+        name: 'tracking',
+        rewrite: (url) => `${url}?ref=newsletter`,
+      });
+
+      const result = await maily.render({ plainText: true });
+      expect(result).toContain('https://example.com/first?ref=newsletter');
+      expect(result).toContain('https://example.com/second?ref=newsletter');
+    });
+
+    it('should collect errors when rewrite produces invalid URL', async () => {
+      const maily = new Maily(linkContent);
+      maily.addLinkRewriteRule({
+        name: 'bad-rule',
+        rewrite: () => 'not-a-valid-url',
+      });
+
+      const html = await maily.render();
+      const errors = maily.getRewriteErrors();
+
+      expect(errors).toHaveLength(1);
+      expect(errors[0].ruleName).toBe('bad-rule');
+      expect(errors[0].message).toContain('invalid URL');
+      expect(errors[0].linkContext).toBe('link');
+      // Original URL preserved
+      expect(html).toContain('https://example.com');
+    });
+
+    it('should collect errors when rewrite rule throws', async () => {
+      const maily = new Maily(linkContent);
+      maily.addLinkRewriteRule({
+        name: 'throwing-rule',
+        rewrite: () => {
+          throw new Error('intentional failure');
+        },
+      });
+
+      await maily.render();
+      const errors = maily.getRewriteErrors();
+
+      expect(errors).toHaveLength(1);
+      expect(errors[0].message).toBe('intentional failure');
+      expect(errors[0].cause).toBeInstanceOf(Error);
+    });
+
+    it('should apply rewrite after setLinkValue resolution', async () => {
+      const maily = new Maily(linkContent);
+      maily.setLinkValue('https://example.com', 'https://new.com/page');
+      maily.addLinkRewriteRule({
+        name: 'add-param',
+        rewrite: (url) => `${url}?source=email`,
+      });
+
+      const result = await maily.render({ plainText: true });
+      expect(result).toContain('https://new.com/page?source=email');
+    });
+
+    it('should rewrite linkCard URLs', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'linkCard',
+            attrs: {
+              title: 'Article',
+              description: 'A great article',
+              link: 'https://example.com/article',
+              linkTitle: 'Read more',
+            },
+          },
+        ],
+      };
+
+      const maily = new Maily(content);
+      maily.addLinkRewriteRule({
+        name: 'add-param',
+        rewrite: (url) => `${url}?via=linkcard`,
+      });
+
+      const result = await maily.render();
+      expect(result).toContain('https://example.com/article?via=linkcard');
+    });
+
+    it('should rewrite image externalLink but not src', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'image',
+            attrs: {
+              src: 'https://cdn.example.com/image.png',
+              isSrcVariable: false,
+              alt: 'test',
+              externalLink: 'https://example.com',
+              isExternalLinkVariable: false,
+              alignment: 'center',
+            },
+          },
+        ],
+      };
+
+      const maily = new Maily(content);
+      maily.addLinkRewriteRule({
+        name: 'add-param',
+        rewrite: (url) => {
+          const u = new URL(url);
+          u.searchParams.set('tracked', '1');
+          return u.toString();
+        },
+      });
+
+      const result = await maily.render();
+      // externalLink should be rewritten
+      expect(result).toContain('https://example.com/?tracked=1');
+      // src should NOT be rewritten
+      expect(result).toContain('https://cdn.example.com/image.png');
+      expect(result).not.toContain('image.png?tracked=1');
+    });
+
+    it('should produce identical URLs in HTML and plain text', async () => {
+      const maily = new Maily(linkContent);
+      maily.addLinkRewriteRule({
+        name: 'add-param',
+        rewrite: (url) => `${url}?tracked=1`,
+      });
+
+      const html = await maily.render();
+      const text = await maily.render({ plainText: true });
+
+      expect(html).toContain('https://example.com?tracked=1');
+      expect(text).toContain('https://example.com?tracked=1');
+    });
+
+    it('should not modify URLs when no rewrite rules are set', async () => {
+      const maily = new Maily(linkContent);
+      const result = await maily.render({ plainText: true });
+      expect(result).toContain('https://example.com');
+      expect(maily.getRewriteErrors()).toHaveLength(0);
+    });
+
+    it('should clear rewrite errors on each render call', async () => {
+      const maily = new Maily(linkContent);
+      maily.addLinkRewriteRule({
+        name: 'bad',
+        rewrite: () => 'invalid',
+      });
+
+      await maily.render();
+      expect(maily.getRewriteErrors()).toHaveLength(1);
+
+      // Render again — errors should be fresh
+      await maily.render();
+      expect(maily.getRewriteErrors()).toHaveLength(1);
+
+      // Clear the bad rule and re-render
+      maily.addLinkRewriteRule({
+        name: 'good',
+        rewrite: (url) => url,
+      });
+    });
+
+    it('should accept linkRewriteRules in render() convenience function', async () => {
+      const result = await render(linkContent, {
+        plainText: true,
+        linkRewriteRules: [
+          {
+            name: 'add-param',
+            rewrite: (url) => `${url}?via=render`,
+          },
+        ],
+      });
+
+      expect(result).toContain('https://example.com?via=render');
+    });
+
+    it('should collect errors when match() throws', async () => {
+      const maily = new Maily(linkContent);
+      maily.addLinkRewriteRule({
+        name: 'bad-match',
+        match: () => {
+          throw new Error('match exploded');
+        },
+        rewrite: (url) => url,
+      });
+
+      await maily.render();
+      const errors = maily.getRewriteErrors();
+
+      expect(errors).toHaveLength(1);
+      expect(errors[0].ruleName).toBe('bad-match');
+      expect(errors[0].message).toContain('match() threw');
+    });
+  });
 });

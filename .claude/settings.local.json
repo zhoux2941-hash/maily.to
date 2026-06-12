@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find . -type f -name *.js -o -name *.ts -o -name *.json -o -name *.md)",
+      "Bash(pnpm test:*)",
+      "Bash(pnpm install:*)",
+      "Bash(find D:/L1/my-worktrees/repo-34/qwen-bench-repo-34-qwen-20260612-140452 -path */node_modules/@react-email/render/package.json)",
+      "Bash(find D:/L1/my-worktrees/repo-34/qwen-bench-repo-34-qwen-20260612-140452 -path */node_modules/@react-email/render/dist -type d)",
+      "Bash(pnpm build:*)"
+    ]
+  }
+}
