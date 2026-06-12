@@ -83,6 +83,34 @@ export async function action(args: Route.ActionArgs) {
       );
     }
 
+    // Create version snapshot after successful update
+    const { data: latestVersion } = await supabase
+      .from('mail_versions')
+      .select('version')
+      .eq('mail_id', templateId)
+      .eq('user_id', user.id)
+      .order('version', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const nextVersion = (latestVersion?.version ?? 0) + 1;
+
+    const { error: versionError } = await supabase
+      .from('mail_versions')
+      .insert({
+        mail_id: templateId,
+        user_id: user.id,
+        version: nextVersion,
+        title,
+        preview_text: previewText ?? null,
+        content: typeof content === 'string' ? JSON.parse(content) : content,
+        theme: null,
+      });
+
+    if (versionError) {
+      console.error('Failed to create version snapshot:', versionError);
+    }
+
     return { status: 'ok' };
   } else if (request.method === 'DELETE') {
     const { error } = await supabase

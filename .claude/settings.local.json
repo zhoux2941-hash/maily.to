@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find . -type f -name *.sql)",
+      "Bash(npx tsc:*)",
+      "Bash(pnpm --filter web exec tsc --noEmit)",
+      "Bash(pnpm --filter web typecheck)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm --filter @maily-to/core build)",
+      "Bash(pnpm --filter @maily-to/render build)",
+      "Bash(pnpm --filter @maily-to/shared build)"
+    ]
+  }
+}

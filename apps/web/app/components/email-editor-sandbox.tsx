@@ -20,6 +20,7 @@ import { PreviewEmailDialog } from './preview-email-dialog';
 import { PreviewTextInfo } from './preview-text-info';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
+import { VersionHistoryDialog } from './version-history-dialog';
 import defaultEmailJSON from '~/lib/default-editor-json.json';
 import {
   ApiKeyConfigDialog,
@@ -57,6 +58,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [showReplyTo, setShowReplyTo] = useState(false);
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [editorKey, setEditorKey] = useState(0);
 
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
@@ -178,6 +180,14 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
 
         {template?.id && (
           <div className="flex items-center gap-1.5">
+            <VersionHistoryDialog
+              templateId={template.id}
+              onRestore={(restored) => {
+                setSubject(restored.title);
+                setPreviewText(restored.preview_text || '');
+                setEditorKey((prev) => prev + 1);
+              }}
+            />
             <DeleteEmailDialog templateId={template.id} />
             <button
               className={cn(
@@ -317,6 +327,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
       </div>
 
       <EmailEditor
+        key={editorKey}
         defaultContent={template?.content || JSON.stringify(defaultEmailJSON)}
         setEditor={setEditor}
         autofocus={autofocus}

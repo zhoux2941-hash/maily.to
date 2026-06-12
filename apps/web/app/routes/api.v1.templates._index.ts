@@ -53,5 +53,22 @@ export async function action(args: Route.ActionArgs) {
     );
   }
 
+  // Create initial version snapshot
+  const { error: versionError } = await supabase
+    .from('mail_versions')
+    .insert({
+      mail_id: insertData.id,
+      user_id: user.id,
+      version: 1,
+      title,
+      preview_text: previewText ?? null,
+      content: typeof content === 'string' ? JSON.parse(content) : content,
+      theme: null,
+    });
+
+  if (versionError) {
+    console.error('Failed to create initial version snapshot:', versionError);
+  }
+
   return { template: insertData };
 }
