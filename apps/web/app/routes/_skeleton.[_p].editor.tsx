@@ -1,4 +1,11 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Editor } from '@maily-to/core';
 import { cn } from '~/lib/classname';
 import defaultEmailJSON from '~/lib/default-editor-json.json';
@@ -9,6 +16,7 @@ import {
   EyeIcon,
   Loader2Icon,
   MenuIcon,
+  PaletteIcon,
   RectangleHorizontalIcon,
   RotateCwIcon,
   SquareRoundCornerIcon,
@@ -19,13 +27,20 @@ import { HexColorInput } from 'react-colorful';
 import { SelectNative } from '~/components/skeleton/select-native';
 import {
   allowedFallbackFonts,
-  DEFAULT_EDITOR_THEME,
+  BUILTIN_THEME_PRESETS,
   DEFAULT_FONT,
+  DEFAULT_PRESET_ID,
   getMailyCssVariables,
   loadFont,
-  type EditorThemeOptions,
+  parseInheritableTheme,
+  resolveThemeWithProvenance,
+  serializeInheritableTheme,
   type FallbackFont,
   type FontFormat,
+  type InheritableTheme,
+  type RendererThemeOptions,
+  type ThemeLayerSource,
+  type ThemeProvenance,
 } from '@maily-to/shared';
 import type { Editor as TiptapEditor } from '@tiptap/core';
 import { useMutation } from '@tanstack/react-query';
@@ -38,41 +53,177 @@ const THEME_KEY = 't';
 
 export function clientLoader(args: Route.ClientLoaderArgs) {
   const searchParams = new URL(args.request.url).searchParams;
-  const theme = searchParams.get(THEME_KEY);
-  if (!theme) {
-    return { theme: DEFAULT_EDITOR_THEME };
+  const raw = searchParams.get(THEME_KEY);
+  // `parseInheritableTheme` accepts a JSON string and migrates legacy flat themes,
+  // so an old `?t=` payload (a flat theme) still loads as overrides on the default preset.
+  const theme: InheritableTheme = raw
+    ? parseInheritableTheme(Base64.decode(raw))
+    : { presetId: DEFAULT_PRESET_ID };
+
+  // Preload the resolved web font (if any) before first paint.
+  const { theme: resolved } = resolveThemeWithProvenance(theme);
+  if (resolved.font?.webFont) {
+    loadFont(resolved.font);
   }
 
-  const themeOptions = JSON.parse(Base64.decode(theme)) as EditorThemeOptions;
-  if (themeOptions.font?.webFont) {
-    loadFont(themeOptions.font);
-  }
-
-  return { theme: themeOptions };
+  return { theme };
 }
+
+/** Deep-set a dot-path leaf into the overrides object, creating parents as needed. */
+function deepSet(obj: Record<string, any>, path: string, value: unknown) {
+  const keys = path.split('.');
+  let cur = obj;
+  for (let i = 0; i < keys.length - 1; i++) {
+    const key = keys[i];
+    if (typeof cur[key] !== 'object' || cur[key] === null) {
+      cur[key] = {};
+    }
+    cur = cur[key];
+  }
+  cur[keys[keys.length - 1]] = value;
+}
+
+/** Deep-delete a dot-path leaf and prune any parents left empty. */
+function deepDelete(obj: Record<string, any>, path: string) {
+  const keys = path.split('.');
+  const parents: Array<[Record<string, any>, string]> = [];
+  let cur = obj;
+  for (let i = 0; i < keys.length - 1; i++) {
+    const key = keys[i];
+    if (typeof cur[key] !== 'object' || cur[key] === null) {
+      return;
+    }
+    parents.push([cur, key]);
+    cur = cur[key];
+  }
+  delete cur[keys[keys.length - 1]];
+  for (let i = parents.length - 1; i >= 0; i--) {
+    const [parent, key] = parents[i];
+    if (
+      parent[key] &&
+      typeof parent[key] === 'object' &&
+      Object.keys(parent[key]).length === 0
+    ) {
+      delete parent[key];
+    } else {
+      break;
+    }
+  }
+}
+
+/**
+ * The provenance for a control's path: the exact leaf if present, otherwise the
+ * "most custom" source among its children (so a subtree like `font` reports
+ * "Custom" when any of its leaves is overridden).
+ */
+function sourceForPath(
+  provenance: ThemeProvenance,
+  path: string
+): ThemeLayerSource | undefined {
+  if (provenance[path]) {
+    return provenance[path];
+  }
+  const prefix = `${path}.`;
+  let fallback: ThemeLayerSource | undefined;
+  for (const [key, source] of Object.entries(provenance)) {
+    if (!key.startsWith(prefix)) {
+      continue;
+    }
+    if (source === 'template' || source === 'locale') {
+      return source;
+    }
+    fallback = source;
+  }
+  return fallback;
+}
+
+/** Provenance across several paths (for controls that write multiple leaves). */
+function sourceForAny(
+  provenance: ThemeProvenance,
+  paths: string[]
+): ThemeLayerSource | undefined {
+  let fallback: ThemeLayerSource | undefined;
+  for (const path of paths) {
+    const source = sourceForPath(provenance, path);
+    if (source === 'template' || source === 'locale') {
+      return source;
+    }
+    if (source) {
+      fallback = source;
+    }
+  }
+  return fallback;
+}
+
+type SettingsProps = {
+  resolved: RendererThemeOptions;
+  provenance: ThemeProvenance;
+  setOverride: (updates: Record<string, unknown>) => void;
+  resetOverride: (...paths: string[]) => void;
+};
 
 export default function SkeletonEditor(props: Route.ComponentProps) {
   const { loaderData } = props;
-  const [editorTheme, setEditorTheme] = useState<EditorThemeOptions>(
-    loaderData.theme
-  );
+  const [theme, setTheme] = useState<InheritableTheme>(loaderData.theme);
   const editorRef = useRef<TiptapEditor | null>(null);
 
+  const { theme: resolved, provenance } = useMemo(
+    () => resolveThemeWithProvenance(theme),
+    [theme]
+  );
+
   useEffect(() => {
-    const base64 = Base64.encodeURI(JSON.stringify(editorTheme));
+    // Serialize the structured theme (preset + overrides), not the resolved values,
+    // so the shareable URL preserves inheritance instead of flattening to dead values.
+    const base64 = Base64.encodeURI(serializeInheritableTheme(theme));
     window.history.replaceState(
       {},
       '',
       `?${THEME_KEY}=${encodeURIComponent(base64)}`
     );
-  }, [editorTheme]);
+  }, [theme]);
+
+  const setOverride = (updates: Record<string, unknown>) => {
+    setTheme((prev) => {
+      const overrides: Record<string, any> = structuredClone(
+        prev.overrides ?? {}
+      );
+      for (const [path, value] of Object.entries(updates)) {
+        deepSet(overrides, path, value);
+      }
+      return { ...prev, overrides } as InheritableTheme;
+    });
+  };
+
+  const resetOverride = (...paths: string[]) => {
+    setTheme((prev) => {
+      const overrides: Record<string, any> = structuredClone(
+        prev.overrides ?? {}
+      );
+      for (const path of paths) {
+        deepDelete(overrides, path);
+      }
+      return {
+        ...prev,
+        overrides: Object.keys(overrides).length > 0 ? overrides : undefined,
+      } as InheritableTheme;
+    });
+  };
+
+  const settingsProps: SettingsProps = {
+    resolved,
+    provenance,
+    setOverride,
+    resetOverride,
+  };
 
   const { mutateAsync: previewEmail, isPending } = useMutation({
     mutationFn: async () => {
       const json = editorRef.current?.getJSON();
       return httpPost<{ html: string }>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
-        theme: editorTheme,
+        // Send the structured theme; the endpoint resolves it server-side.
+        theme,
       });
     },
     onSuccess: (data) => {
@@ -99,7 +250,7 @@ export default function SkeletonEditor(props: Route.ComponentProps) {
   return (
     <div
       className="flex h-screen w-screen"
-      style={getMailyCssVariables(editorTheme)}
+      style={getMailyCssVariables(resolved)}
     >
       <div className="grow">
         <div className="flex items-center border-b px-10 py-4">
@@ -143,49 +294,104 @@ export default function SkeletonEditor(props: Route.ComponentProps) {
         </div>
       </div>
       <div className="w-xs space-y-10 border-l border-gray-200 px-6 pt-20">
-        <TypographySettings
-          fontTheme={editorTheme.font}
-          setFontTheme={(fontTheme) =>
-            setEditorTheme({ ...editorTheme, font: fontTheme })
+        <PresetSettings
+          presetId={theme.presetId ?? DEFAULT_PRESET_ID}
+          setPresetId={(presetId) =>
+            setTheme((prev) => ({ ...prev, presetId }))
           }
         />
 
-        <LayoutSettings
-          containerTheme={editorTheme.container}
-          setContainerTheme={(containerTheme) =>
-            setEditorTheme({ ...editorTheme, container: containerTheme })
-          }
-          bodyTheme={editorTheme.body}
-          setBodyTheme={(bodyTheme) =>
-            setEditorTheme({ ...editorTheme, body: bodyTheme })
-          }
-        />
-        <ButtonSettings
-          buttonTheme={editorTheme.button}
-          setButtonTheme={(buttonTheme) =>
-            setEditorTheme({ ...editorTheme, button: buttonTheme })
-          }
-        />
-        <LinkSettings
-          linkTheme={editorTheme.link}
-          setLinkTheme={(linkTheme) =>
-            setEditorTheme({ ...editorTheme, link: linkTheme })
-          }
+        <TypographySettings {...settingsProps} />
+
+        <LayoutSettings {...settingsProps} />
+
+        <ButtonSettings {...settingsProps} />
+
+        <LinkSettings {...settingsProps} />
+      </div>
+    </div>
+  );
+}
+
+function Provenance(props: {
+  source?: ThemeLayerSource;
+  onReset?: () => void;
+}) {
+  const { source, onReset } = props;
+  const isCustom = source === 'template' || source === 'locale';
+
+  if (!isCustom) {
+    return (
+      <span className="text-[10px] font-medium uppercase tracking-wide text-gray-400">
+        Preset
+      </span>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onReset}
+      className="text-[10px] font-medium uppercase tracking-wide text-indigo-600 hover:text-indigo-800"
+    >
+      Custom · Reset
+    </button>
+  );
+}
+
+type SettingRowProps = {
+  label: string;
+  source?: ThemeLayerSource;
+  onReset?: () => void;
+  children: ReactNode;
+};
+
+function SettingRow(props: SettingRowProps) {
+  const { label, source, onReset, children } = props;
+
+  return (
+    <div className="flex items-center gap-2">
+      <div className="w-25 shrink-0 grow">
+        <label className="block text-sm">{label}</label>
+        <Provenance source={source} onReset={onReset} />
+      </div>
+      {children}
+    </div>
+  );
+}
+
+type PresetSettingsProps = {
+  presetId: string;
+  setPresetId: (presetId: string) => void;
+};
+
+function PresetSettings(props: PresetSettingsProps) {
+  const { presetId, setPresetId } = props;
+
+  return (
+    <div>
+      <h3 className="text-sm font-medium">Preset</h3>
+
+      <div className="mt-2">
+        <Select
+          icon={PaletteIcon}
+          value={presetId}
+          onChange={setPresetId}
+          options={Object.values(BUILTIN_THEME_PRESETS).map((preset) => ({
+            value: preset.id,
+            label: preset.name,
+          }))}
         />
       </div>
     </div>
   );
 }
 
-type TypographySettingsProps = {
-  fontTheme: EditorThemeOptions['font'];
-  setFontTheme: (fontTheme: EditorThemeOptions['font']) => void;
-};
-
 const loadedFonts: Set<string> = new Set();
 
-function TypographySettings(props: TypographySettingsProps) {
-  const { fontTheme, setFontTheme } = props;
+function TypographySettings(props: SettingsProps) {
+  const { resolved, provenance, setOverride, resetOverride } = props;
+  const fontTheme = resolved.font;
 
   const fonts: {
     fontFamily: string;
@@ -252,22 +458,25 @@ function TypographySettings(props: TypographySettingsProps) {
     },
   ];
 
+  const fontSource = sourceForPath(provenance, 'font');
+
   return (
     <div>
       <h3 className="text-sm font-medium">Typography</h3>
 
       <div className="mt-2 space-y-2">
-        <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
-            <label>Font</label>
-          </div>
-
+        <SettingRow
+          label="Font"
+          source={fontSource}
+          onReset={() => resetOverride('font')}
+        >
           <Select
             icon={ALargeSmallIcon}
-            value={fontTheme?.fontFamily ?? ''}
+            value={fontTheme?.fontFamily ?? 'Default'}
             onChange={async (value) => {
               if (value === 'Default') {
-                setFontTheme(null);
+                // "Default" means inherit from the preset, i.e. drop the override.
+                resetOverride('font');
               } else {
                 const font = fonts.find((font) => font.fontFamily === value);
                 if (!font) {
@@ -288,7 +497,7 @@ function TypographySettings(props: TypographySettingsProps) {
                   loadFont(newFont);
                 }
 
-                setFontTheme(newFont);
+                setOverride({ font: newFont });
               }
             }}
             options={[
@@ -299,21 +508,25 @@ function TypographySettings(props: TypographySettingsProps) {
               })),
             ]}
           />
-        </div>
+        </SettingRow>
 
         {fontTheme?.fontFamily && (
-          <div className="flex items-center gap-2">
-            <div className="w-25 shrink-0 grow text-sm">
-              <label>Fallback</label>
-            </div>
-
+          <SettingRow
+            label="Fallback"
+            source={fontSource}
+            onReset={() => resetOverride('font')}
+          >
             <Select
               icon={RotateCwIcon}
               value={fontTheme?.fallbackFontFamily ?? ''}
               onChange={(value) =>
-                setFontTheme({
-                  fontFamily: fontTheme?.fontFamily ?? DEFAULT_FONT.fontFamily,
-                  fallbackFontFamily: value as FallbackFont,
+                setOverride({
+                  font: {
+                    fontFamily:
+                      fontTheme?.fontFamily ?? DEFAULT_FONT.fontFamily,
+                    fallbackFontFamily: value as FallbackFont,
+                    webFont: fontTheme?.webFont,
+                  },
                 })
               }
               options={allowedFallbackFonts.map((font) => ({
@@ -321,22 +534,17 @@ function TypographySettings(props: TypographySettingsProps) {
                 label: font,
               }))}
             />
-          </div>
+          </SettingRow>
         )}
       </div>
     </div>
   );
 }
 
-type LayoutSettingsProps = {
-  containerTheme: EditorThemeOptions['container'];
-  setContainerTheme: (containerTheme: EditorThemeOptions['container']) => void;
-  bodyTheme: EditorThemeOptions['body'];
-  setBodyTheme: (bodyTheme: EditorThemeOptions['body']) => void;
-};
-
-function LayoutSettings(props: LayoutSettingsProps) {
-  const { containerTheme, setContainerTheme, bodyTheme, setBodyTheme } = props;
+function LayoutSettings(props: SettingsProps) {
+  const { resolved, provenance, setOverride, resetOverride } = props;
+  const containerTheme = resolved.container;
+  const bodyTheme = resolved.body;
 
   const bodyPaddingTop = parseInt(String(bodyTheme?.paddingTop ?? '0'));
   const bodyPaddingRight = parseInt(String(bodyTheme?.paddingRight ?? '0'));
@@ -347,37 +555,49 @@ function LayoutSettings(props: LayoutSettingsProps) {
   const borderRadius = parseInt(String(containerTheme?.borderRadius ?? '0'));
   const borderWidth = parseInt(String(containerTheme?.borderWidth ?? '0'));
 
+  const containerPaddingPaths = [
+    'container.paddingTop',
+    'container.paddingBottom',
+    'container.paddingLeft',
+    'container.paddingRight',
+  ];
+  const bodyPaddingPaths = [
+    'body.paddingTop',
+    'body.paddingBottom',
+    'body.paddingLeft',
+    'body.paddingRight',
+  ];
+
   return (
     <div>
       <h3 className="text-sm font-medium">Layout</h3>
 
       <div className="mt-2 space-y-2">
-        <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
-            <label>Body</label>
-          </div>
-
+        <SettingRow
+          label="Body"
+          source={sourceForPath(provenance, 'body.backgroundColor')}
+          onReset={() => resetOverride('body.backgroundColor')}
+        >
           <ColorInput
             value={bodyTheme?.backgroundColor ?? '#000000'}
             onChange={(value) =>
-              setBodyTheme({ ...bodyTheme, backgroundColor: value })
+              setOverride({ 'body.backgroundColor': value })
             }
           />
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
-            <label>Padding</label>
-          </div>
-
+        </SettingRow>
+        <SettingRow
+          label="Padding"
+          source={sourceForAny(provenance, containerPaddingPaths)}
+          onReset={() => resetOverride(...containerPaddingPaths)}
+        >
           <div className="grid grid-cols-2 gap-2">
             <NumberInput
               value={paddingTop}
               onChange={(value) => {
                 const padding = `${value}px`;
-                setContainerTheme({
-                  ...containerTheme,
-                  paddingTop: padding,
-                  paddingBottom: padding,
+                setOverride({
+                  'container.paddingTop': padding,
+                  'container.paddingBottom': padding,
                 });
               }}
               icon={AlignVerticalSpaceAroundIcon}
@@ -386,30 +606,28 @@ function LayoutSettings(props: LayoutSettingsProps) {
               value={paddingRight}
               onChange={(value) => {
                 const padding = `${value}px`;
-                setContainerTheme({
-                  ...containerTheme,
-                  paddingRight: padding,
-                  paddingLeft: padding,
+                setOverride({
+                  'container.paddingRight': padding,
+                  'container.paddingLeft': padding,
                 });
               }}
               icon={AlignHorizontalSpaceAroundIcon}
             />
           </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
-            <label>Gutter</label>
-          </div>
-
+        </SettingRow>
+        <SettingRow
+          label="Gutter"
+          source={sourceForAny(provenance, bodyPaddingPaths)}
+          onReset={() => resetOverride(...bodyPaddingPaths)}
+        >
           <div className="grid grid-cols-2 gap-2">
             <NumberInput
               value={bodyPaddingTop}
               onChange={(value) => {
                 const padding = `${value}px`;
-                setBodyTheme({
-                  ...bodyTheme,
-                  paddingTop: padding,
-                  paddingBottom: padding,
+                setOverride({
+                  'body.paddingTop': padding,
+                  'body.paddingBottom': padding,
                 });
               }}
               icon={AlignVerticalSpaceAroundIcon}
@@ -418,86 +636,75 @@ function LayoutSettings(props: LayoutSettingsProps) {
               value={bodyPaddingRight}
               onChange={(value) => {
                 const padding = `${value}px`;
-                setBodyTheme({
-                  ...bodyTheme,
-                  paddingRight: padding,
-                  paddingLeft: padding,
+                setOverride({
+                  'body.paddingRight': padding,
+                  'body.paddingLeft': padding,
                 });
               }}
               icon={AlignHorizontalSpaceAroundIcon}
             />
           </div>
-        </div>
+        </SettingRow>
 
-        <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
-            <label>Container</label>
-          </div>
-
+        <SettingRow
+          label="Container"
+          source={sourceForPath(provenance, 'container.backgroundColor')}
+          onReset={() => resetOverride('container.backgroundColor')}
+        >
           <ColorInput
             value={containerTheme?.backgroundColor ?? '#000000'}
             onChange={(value) =>
-              setContainerTheme({ ...containerTheme, backgroundColor: value })
+              setOverride({ 'container.backgroundColor': value })
             }
           />
-        </div>
+        </SettingRow>
 
-        <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
-            <label>Radius</label>
-          </div>
-
+        <SettingRow
+          label="Radius"
+          source={sourceForPath(provenance, 'container.borderRadius')}
+          onReset={() => resetOverride('container.borderRadius')}
+        >
           <NumberInput
             value={borderRadius}
             onChange={(value) =>
-              setContainerTheme({
-                ...containerTheme,
-                borderRadius: `${value}px`,
-              })
+              setOverride({ 'container.borderRadius': `${value}px` })
             }
             icon={SquareRoundCornerIcon}
           />
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
-            <label>Border Width</label>
-          </div>
-
+        </SettingRow>
+        <SettingRow
+          label="Border Width"
+          source={sourceForPath(provenance, 'container.borderWidth')}
+          onReset={() => resetOverride('container.borderWidth')}
+        >
           <NumberInput
             value={borderWidth}
             onChange={(value) =>
-              setContainerTheme({
-                ...containerTheme,
-                borderWidth: `${value}px`,
-              })
+              setOverride({ 'container.borderWidth': `${value}px` })
             }
             icon={MenuIcon}
           />
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
-            <label>Border Color</label>
-          </div>
-
+        </SettingRow>
+        <SettingRow
+          label="Border Color"
+          source={sourceForPath(provenance, 'container.borderColor')}
+          onReset={() => resetOverride('container.borderColor')}
+        >
           <ColorInput
             value={containerTheme?.borderColor ?? '#000000'}
             onChange={(value) =>
-              setContainerTheme({ ...containerTheme, borderColor: value })
+              setOverride({ 'container.borderColor': value })
             }
           />
-        </div>
+        </SettingRow>
       </div>
     </div>
   );
 }
 
-type ButtonSettingsProps = {
-  buttonTheme: EditorThemeOptions['button'];
-  setButtonTheme: (buttonTheme: EditorThemeOptions['button']) => void;
-};
-
-function ButtonSettings(props: ButtonSettingsProps) {
-  const { buttonTheme, setButtonTheme } = props;
+function ButtonSettings(props: SettingsProps) {
+  const { resolved, provenance, setOverride, resetOverride } = props;
+  const buttonTheme = resolved.button;
 
   const sizes: Record<string, { paddingX: number; paddingY: number }> = useMemo(
     () => ({
@@ -528,50 +735,54 @@ function ButtonSettings(props: ButtonSettingsProps) {
     })?.[0];
   }, [buttonTheme, sizes]);
 
+  const buttonPaddingPaths = [
+    'button.paddingTop',
+    'button.paddingBottom',
+    'button.paddingLeft',
+    'button.paddingRight',
+  ];
+
   return (
     <div>
       <h3 className="text-sm font-medium">Button</h3>
 
       <div className="mt-2 space-y-2">
-        <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
-            <label>Background</label>
-          </div>
-
+        <SettingRow
+          label="Background"
+          source={sourceForPath(provenance, 'button.backgroundColor')}
+          onReset={() => resetOverride('button.backgroundColor')}
+        >
           <ColorInput
             value={buttonTheme?.backgroundColor ?? '#000000'}
             onChange={(value) =>
-              setButtonTheme({ ...buttonTheme, backgroundColor: value })
+              setOverride({ 'button.backgroundColor': value })
             }
           />
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
-            <label>Text</label>
-          </div>
-
+        </SettingRow>
+        <SettingRow
+          label="Text"
+          source={sourceForPath(provenance, 'button.color')}
+          onReset={() => resetOverride('button.color')}
+        >
           <ColorInput
             value={buttonTheme?.color ?? '#000000'}
-            onChange={(value) =>
-              setButtonTheme({ ...buttonTheme, color: value })
-            }
+            onChange={(value) => setOverride({ 'button.color': value })}
           />
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
-            <label>Size</label>
-          </div>
-
+        </SettingRow>
+        <SettingRow
+          label="Size"
+          source={sourceForAny(provenance, buttonPaddingPaths)}
+          onReset={() => resetOverride(...buttonPaddingPaths)}
+        >
           <Select
             icon={RectangleHorizontalIcon}
             value={size ?? 'medium'}
             onChange={(value) => {
-              setButtonTheme({
-                ...buttonTheme,
-                paddingTop: `${sizes[value].paddingY}px`,
-                paddingRight: `${sizes[value].paddingX}px`,
-                paddingBottom: `${sizes[value].paddingY}px`,
-                paddingLeft: `${sizes[value].paddingX}px`,
+              setOverride({
+                'button.paddingTop': `${sizes[value].paddingY}px`,
+                'button.paddingRight': `${sizes[value].paddingX}px`,
+                'button.paddingBottom': `${sizes[value].paddingY}px`,
+                'button.paddingLeft': `${sizes[value].paddingX}px`,
               });
             }}
             options={[
@@ -580,35 +791,31 @@ function ButtonSettings(props: ButtonSettingsProps) {
               { value: 'large', label: 'Large' },
             ]}
           />
-        </div>
+        </SettingRow>
       </div>
     </div>
   );
 }
 
-type LinkSettingsProps = {
-  linkTheme: EditorThemeOptions['link'];
-  setLinkTheme: (linkTheme: EditorThemeOptions['link']) => void;
-};
-
-function LinkSettings(props: LinkSettingsProps) {
-  const { linkTheme, setLinkTheme } = props;
+function LinkSettings(props: SettingsProps) {
+  const { resolved, provenance, setOverride, resetOverride } = props;
+  const linkTheme = resolved.link;
 
   return (
     <div>
       <h3 className="text-sm font-medium">Link</h3>
 
       <div className="mt-2 space-y-2">
-        <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
-            <label>Color</label>
-          </div>
-
+        <SettingRow
+          label="Color"
+          source={sourceForPath(provenance, 'link.color')}
+          onReset={() => resetOverride('link.color')}
+        >
           <ColorInput
             value={linkTheme?.color ?? '#000000'}
-            onChange={(value) => setLinkTheme({ ...linkTheme, color: value })}
+            onChange={(value) => setOverride({ 'link.color': value })}
           />
-        </div>
+        </SettingRow>
       </div>
     </div>
   );

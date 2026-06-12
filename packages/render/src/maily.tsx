@@ -27,6 +27,7 @@ import { parse } from 'node-html-parser';
 import juice from 'juice';
 import type {
   FontProps,
+  InheritableTheme,
   RendererThemeOptions as ThemeOptions,
 } from '@maily-to/shared';
 import {
@@ -133,7 +134,7 @@ export interface MailyConfig {
    * });
    * ```
    */
-  theme?: Partial<ThemeOptions>;
+  theme?: Partial<ThemeOptions> | InheritableTheme;
 }
 
 const CODE_FONT_FAMILY =

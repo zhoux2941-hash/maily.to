@@ -224,6 +224,46 @@ describe('render', () => {
     expect(result).toContain('font-size:18px');
   });
 
+  it('should resolve an inheritable theme via render()', async () => {
+    const content = {
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { level: 1 },
+          content: [{ type: 'text', text: 'Inherited Heading' }],
+        },
+      ],
+    };
+
+    const result = await render(content, {
+      theme: {
+        presetId: 'default',
+        overrides: { colors: { heading: 'rgb(255, 0, 0)' } },
+      },
+    });
+
+    expect(result).toContain('color:rgb(255, 0, 0)');
+  });
+
+  it('should still accept a legacy flat theme via render()', async () => {
+    const content = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Flat themed paragraph' }],
+        },
+      ],
+    };
+
+    const result = await render(content, {
+      theme: { colors: { paragraph: 'rgb(0, 0, 255)' } },
+    });
+
+    expect(result).toContain('color:rgb(0, 0, 255)');
+  });
+
   it('should remove preview header from text', async () => {
     const content = {
       type: 'doc',
