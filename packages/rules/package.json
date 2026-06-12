@@ -1,0 +1,48 @@
+{
+  "name": "@maily-to/rules",
+  "version": "0.0.1",
+  "private": false,
+  "description": "Template QA rule engine for Maily, shared across editor, preview and send",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist/**"
+  ],
+  "exports": {
+    ".": {
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "dev": "tsdown --watch",
+    "clean": "rm -rf dist",
+    "build": "tsdown",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/arikchakma/maily.to.git",
+    "directory": "packages/rules"
+  },
+  "author": "Arik Chakma <arikchangma@gmail.com>",
+  "keywords": [
+    "maily.to",
+    "email",
+    "qa",
+    "lint",
+    "rules"
+  ],
+  "devDependencies": {
+    "@tiptap/core": "^2.11.5",
+    "tsconfig": "workspace:*",
+    "typescript": "^5.8.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

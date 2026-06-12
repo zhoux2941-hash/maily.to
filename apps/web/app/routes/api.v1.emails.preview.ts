@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Route } from './+types/api.v1.emails.preview';
 import { render } from '@maily-to/render';
 import { serializeZodError } from '~/lib/errors';
+import { evaluate, getDeclaredVariables } from '~/lib/qa';
 import { allowedFallbackFonts, allowedFontFormats } from '@maily-to/shared';
 
 export const DEFAULT_EDITOR_THEME_SCHEMA = z.object({
@@ -76,11 +77,18 @@ export async function action(args: Route.ActionArgs) {
   }
 
   const { content, previewText } = bodyData;
-  const html = await render(JSON.parse(content), {
+  const jsonContent = JSON.parse(content);
+  const html = await render(jsonContent, {
     pretty: true,
     preview: previewText,
     theme: bodyData.theme,
   });
 
-  return { html };
+  // Non-blocking: surface the same QA report the editor and send path use.
+  const qa = evaluate(jsonContent, {
+    html,
+    declaredVariables: getDeclaredVariables(),
+  });
+
+  return { html, qa };
 }

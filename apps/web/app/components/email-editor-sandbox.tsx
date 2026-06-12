@@ -18,6 +18,8 @@ import { DeleteEmailDialog } from './delete-email-dialog';
 import { EmailEditor } from './email-editor';
 import { PreviewEmailDialog } from './preview-email-dialog';
 import { PreviewTextInfo } from './preview-text-info';
+import { QaPanel } from './qa-panel';
+import { useTemplateQa } from '~/hooks/use-template-qa';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import defaultEmailJSON from '~/lib/default-editor-json.json';
@@ -57,6 +59,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [showReplyTo, setShowReplyTo] = useState(false);
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+  const qaReport = useTemplateQa(editor);
 
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
@@ -111,6 +114,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             editor={editor}
           />
           <CopyEmailHtml previewText={previewText} editor={editor} />
+          <QaPanel report={qaReport} />
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"

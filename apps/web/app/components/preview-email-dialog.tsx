@@ -13,6 +13,8 @@ import { useState } from 'react';
 import { EmailPreviewIFrame } from './email-preview-iframe';
 import { EyeIcon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
+import { QaPanel } from './qa-panel';
+import type { QaReport } from '~/lib/qa';
 
 type PreviewEmailDialogProps = {
   subject?: string;
@@ -22,6 +24,7 @@ type PreviewEmailDialogProps = {
 
 type PreviewEmailResponse = {
   html: string;
+  qa: QaReport;
 };
 
 export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
@@ -29,6 +32,7 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
 
   const [open, setOpen] = useState(false);
   const [html, setHtml] = useState('');
+  const [qa, setQa] = useState<QaReport | null>(null);
 
   const { mutate, isPending } = useMutation({
     mutationFn: async () => {
@@ -40,6 +44,7 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
     },
     onSuccess: (data) => {
       setHtml(data?.html);
+      setQa(data?.qa ?? null);
       setOpen(true);
     },
     onError: (error) => {
@@ -61,6 +66,7 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
           }
 
           setHtml('');
+          setQa(null);
           mutate();
         }}
         disabled={isPending}
@@ -95,6 +101,15 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
               </p>
             </div>
           </div>
+
+          {qa && (
+            <div className="shadow-xs flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2">
+              <span className="text-sm font-medium text-gray-700">
+                Template QA
+              </span>
+              <QaPanel report={qa} contentClassName="z-[999999]" />
+            </div>
+          )}
 
           <div className="shadow-xs flex min-h-[75vh] w-full grow overflow-hidden rounded-xl border border-gray-200 bg-white">
             <EmailPreviewIFrame

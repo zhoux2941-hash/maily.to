@@ -4,6 +4,7 @@ import { serializeZodError } from '~/lib/errors';
 import { apiConfigCookie } from '~/lib/api-config.server';
 import { json } from '~/lib/response';
 import { render } from '@maily-to/render';
+import { evaluate, getDeclaredVariables } from '~/lib/qa';
 import { Resend } from 'resend';
 
 export async function action(args: Route.ActionArgs) {
@@ -46,6 +47,27 @@ export async function action(args: Route.ActionArgs) {
   const html = await render(jsonContent, {
     preview: previewText,
   });
+
+  // Single QA gate: same rules as editor/preview, run across both phases.
+  // Block the send only on error-severity issues; warnings/info are advisory.
+  const report = evaluate(jsonContent, {
+    html,
+    declaredVariables: getDeclaredVariables(),
+  });
+  if (!report.ok) {
+    const errorMessages = report.issues
+      .filter((issue) => issue.severity === 'error')
+      .map((issue) => issue.message);
+    return json(
+      {
+        status: 422,
+        message: `Template failed QA checks: ${errorMessages.join(', ')}`,
+        errors: errorMessages,
+        qa: report,
+      },
+      { status: 422 }
+    );
+  }
 
   const resend = new Resend(apiKey);
 

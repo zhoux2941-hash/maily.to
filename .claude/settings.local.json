@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(for p:*)",
+      "Bash(do echo:*)",
+      "Read(//d/L1/my-worktrees/repo-28/opus-bench-repo-28-opus-20260612-115244/packages/$p/**)",
+      "Bash(done)",
+      "Bash(cd:*)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm --filter @maily-to/rules build)",
+      "Bash(pnpm --filter @maily-to/rules test)",
+      "Bash(pnpm --filter @maily-to/web typecheck)",
+      "Bash(pnpm --filter @maily-to/shared build)",
+      "Bash(pnpm --filter @maily-to/render build)",
+      "Bash(pnpm --filter @maily-to/core build)",
+      "Bash(pnpm build:*)"
+    ]
+  }
+}

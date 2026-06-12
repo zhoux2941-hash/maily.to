@@ -79,6 +79,12 @@
 
 import { redirect } from 'react-router';
 
+// NOTE: This route currently redirects away (no list UI is rendered). To show a
+// per-row QA status here, re-enable the commented loader above and select
+// `content` alongside `id`/`title`/`created_at`, then run the shared engine per
+// row: `evaluate(JSON.parse(content), { phases: ['document'] }).summary`.
+// No engine changes are needed — the same rules power editor/preview/send.
+
 export async function loader() {
   return redirect('https://app.maily.to/auth/login', {
     headers: new Headers(),
