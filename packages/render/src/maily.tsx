@@ -28,13 +28,18 @@ import juice from 'juice';
 import type {
   FontProps,
   RendererThemeOptions as ThemeOptions,
+  TemplateError,
+  TemplateResult,
 } from '@maily-to/shared';
 import {
+  TemplateErrorCode,
   DEFAULT_RENDERER_THEME as DEFAULT_THEME,
   DEFAULT_FONT,
   DEFAULT_LINK_TEXT_COLOR,
 } from '@maily-to/shared';
 import { Preheader } from './preheader';
+import { validateTemplate } from './validate';
+import type { ValidateOptions } from './validate';
 
 interface NodeOptions {
   parent?: JSONContent;
@@ -42,6 +47,8 @@ interface NodeOptions {
   next?: JSONContent;
 
   payloadValue?: PayloadValue;
+  /** Array-index path from root to current node (for error location) */
+  nodePath?: number[];
 }
 
 export interface MarkType {
@@ -257,6 +264,9 @@ export class Maily {
   private meta: MetaDescriptors = DEFAULT_META_TAGS;
   private htmlProps: HtmlProps = DEFAULT_HTML_PROPS;
 
+  private _errors: TemplateError[] = [];
+  private _collectErrors = false;
+
   constructor(content: JSONContent = { type: 'doc', content: [] }) {
     this.content = content;
   }
@@ -270,6 +280,15 @@ export class Maily {
       this.config.theme || DEFAULT_THEME,
       theme
     ) as ThemeOptions;
+  }
+
+  setCollectErrors(collect: boolean) {
+    this._collectErrors = collect;
+    if (collect) this._errors = [];
+  }
+
+  getErrors(): TemplateError[] {
+    return [...this._errors];
   }
 
   setVariableFormatter(formatter: VariableFormatter) {
@@ -443,6 +462,56 @@ export class Maily {
   }
 
   /**
+   * Validates and renders the template, collecting all errors instead of
+   * throwing. Returns a TemplateResult with optional HTML and all errors.
+   *
+   * Phase 1: static validation (fast, no React)
+   * Phase 2: instrumented render (collects runtime errors)
+   */
+  async renderWithErrors(
+    options: RenderOptions & ValidateOptions = {}
+  ): Promise<TemplateResult> {
+    const { availableVariables, ...renderOpts } = options;
+
+    // Phase 1: static validation
+    const validationErrors = validateTemplate(this.content, {
+      availableVariables,
+    });
+    const hasBlockingErrors = validationErrors.some(
+      (e) => e.severity === 'error'
+    );
+
+    if (hasBlockingErrors) {
+      return { errors: validationErrors };
+    }
+
+    // Phase 2: instrumented render
+    this.setCollectErrors(true);
+    try {
+      const html = await this.render(renderOpts);
+      return {
+        html,
+        errors: [...validationErrors, ...this.getErrors()],
+      };
+    } catch (err) {
+      return {
+        errors: [
+          ...validationErrors,
+          ...this.getErrors(),
+          {
+            code: TemplateErrorCode.R_RENDER_EXCEPTION,
+            message: `Fatal render error: ${err instanceof Error ? err.message : String(err)}`,
+            severity: 'error' as const,
+            location: { nodeType: 'doc', path: [] },
+          },
+        ],
+      };
+    } finally {
+      this.setCollectErrors(false);
+    }
+  }
+
+  /**
    * `children` will return the children of the content.
    * this is useful for rendering the content in a custom component.
    *
@@ -455,6 +524,7 @@ export class Maily {
         prev: nodes[index - 1],
         next: nodes[index + 1],
         parent: node,
+        nodePath: [index],
       };
 
       const component = this.renderNode(node, nodeOptions);
@@ -593,12 +663,14 @@ export class Maily {
     options?: NodeOptions
   ): JSX.Element[] {
     const allNodes = node.content || [];
+    const parentPath = options?.nodePath || [];
     return allNodes
       .map((childNode, index) => {
         const component = this.renderNode(childNode, {
           ...options,
           next: allNodes[index + 1],
           prev: allNodes[index - 1],
+          nodePath: [...parentPath, index],
         });
         if (!component) {
           return null;
@@ -615,10 +687,45 @@ export class Maily {
     options: NodeOptions = {}
   ): JSX.Element | null {
     const type = node.type || '';
+    const nodeId = node.attrs?.nodeId as string | undefined;
+    const nodePath = options?.nodePath || [];
 
     if (type in this) {
-      // @ts-expect-error - `this` is not assignable to type 'never'
-      return this[type]?.(node, options) as JSX.Element;
+      try {
+        // @ts-expect-error - `this` is not assignable to type 'never'
+        return this[type]?.(node, options) as JSX.Element;
+      } catch (err) {
+        if (this._collectErrors) {
+          this._errors.push({
+            code: TemplateErrorCode.R_RENDER_EXCEPTION,
+            message: `Error rendering ${type}: ${err instanceof Error ? err.message : String(err)}`,
+            severity: 'error',
+            location: { nodeId, nodeType: type, path: nodePath },
+            cause: err instanceof Error ? err.stack : undefined,
+          });
+          return (
+            <span style={{ color: '#ef4444', fontSize: '12px' }}>
+              [Error: {type}]
+            </span>
+          );
+        }
+        throw err;
+      }
+    }
+
+    // Unknown node type
+    if (this._collectErrors) {
+      this._errors.push({
+        code: TemplateErrorCode.R_UNSUPPORTED_NODE,
+        message: `Node type "${type}" is not supported.`,
+        severity: 'error',
+        location: { nodeId, nodeType: type, path: nodePath },
+      });
+      return (
+        <span style={{ color: '#ef4444', fontSize: '12px' }}>
+          [Unsupported: {type}]
+        </span>
+      );
     }
 
     throw new Error(`Node type "${type}" is not supported.`);
@@ -629,6 +736,8 @@ export class Maily {
     // It will wrap the text with the corresponding mark type
     const text = node?.text || <>&nbsp;</>;
     let marks = node?.marks || [];
+    const nodeId = node.attrs?.nodeId as string | undefined;
+    const nodePath = options?.nodePath || [];
     // sort the marks by uderline, bold, italic, textStyle, link
     // so that the text will be wrapped in the correct order
     marks.sort((a, b) => {
@@ -639,8 +748,32 @@ export class Maily {
       (acc, mark) => {
         const type = mark.type;
         if (type in this) {
-          // @ts-expect-error - `this` is not assignable to type 'never'
-          return this[type]?.(mark, acc, options) as JSX.Element;
+          try {
+            // @ts-expect-error - `this` is not assignable to type 'never'
+            return this[type]?.(mark, acc, options) as JSX.Element;
+          } catch (err) {
+            if (this._collectErrors) {
+              this._errors.push({
+                code: TemplateErrorCode.R_RENDER_EXCEPTION,
+                message: `Error rendering mark "${type}": ${err instanceof Error ? err.message : String(err)}`,
+                severity: 'error',
+                location: { nodeId, nodeType: type, path: nodePath },
+                cause: err instanceof Error ? err.stack : undefined,
+              });
+              return acc;
+            }
+            throw err;
+          }
+        }
+
+        if (this._collectErrors) {
+          this._errors.push({
+            code: TemplateErrorCode.R_UNSUPPORTED_MARK,
+            message: `Mark type "${type}" is not supported.`,
+            severity: 'error',
+            location: { nodeId, nodeType: type, path: nodePath },
+          });
+          return acc;
         }
 
         throw new Error(`Mark type "${type}" is not supported.`);

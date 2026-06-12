@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//c/Users/User/.claude/plans/**)",
+      "Bash(mkdir -p \"C:\\\\Users\\\\User\\\\.claude\\\\plans\")",
+      "Bash(/tmp/plan_content.md:*)",
+      "Bash(cp /tmp/plan_content.md \"C:/Users/User/.claude/plans/reactive-swinging-valiant-agent-a8f255c19c127949a.md\")",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm --filter @maily-to/shared build)",
+      "Bash(pnpm --filter @maily-to/render build)",
+      "Bash(pnpm --filter @maily-to/core build)",
+      "Bash(pnpm --filter web typecheck)",
+      "Bash(pnpm vitest:*)"
+    ]
+  }
+}

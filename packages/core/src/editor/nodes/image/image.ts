@@ -1,6 +1,7 @@
 import TiptapImage from '@tiptap/extension-image';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from '../section/section';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 import { ImageView } from './image-view';
 
 const DEFAULT_IMAGE_BORDER_RADIUS = 0;
@@ -9,6 +10,7 @@ export const ImageExtension = TiptapImage.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
+      ...nodeIdAttribute(),
       width: {
         default: 'auto',
         parseHTML: (element) => {

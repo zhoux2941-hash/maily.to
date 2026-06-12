@@ -4,11 +4,13 @@ import {
   AllowedTextDirection,
   DEFAULT_TEXT_DIRECTION,
 } from '../paragraph/paragraph';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 
 export const HeadingExtension = TiptapHeading.extend({
   addAttributes() {
     return {
       ...(this?.parent?.() || {}),
+      ...nodeIdAttribute(),
       textDirection: {
         default: DEFAULT_TEXT_DIRECTION,
         parseHTML: (element) => {

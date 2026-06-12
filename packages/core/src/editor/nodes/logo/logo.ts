@@ -1,6 +1,7 @@
 import TiptapImage from '@tiptap/extension-image';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from '../section/section';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 import { LogoView } from './logo-view';
 
 export const allowedLogoSize = ['sm', 'md', 'lg'] as const;
@@ -51,6 +52,7 @@ export const LogoExtension = TiptapImage.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
+      ...nodeIdAttribute(),
       'maily-component': {
         default: 'logo',
         renderHTML: (attributes) => {

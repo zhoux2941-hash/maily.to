@@ -1,11 +1,12 @@
 import { AnyExtension, Extension } from '@tiptap/core';
-
+import TiptapBlockquote from '@tiptap/extension-blockquote';
+import TiptapBulletList from '@tiptap/extension-bullet-list';
+import TiptapListItem from '@tiptap/extension-list-item';
+import TiptapOrderedList from '@tiptap/extension-ordered-list';
 import StarterKit from '@tiptap/starter-kit';
-import ListItem from '@tiptap/extension-list-item';
 import Paragraph from '@tiptap/extension-paragraph';
 import TextAlign from '@tiptap/extension-text-align';
 import TextStyle from '@tiptap/extension-text-style';
-import Heading from '@tiptap/extension-heading';
 import Underline from '@tiptap/extension-underline';
 import Document from '@tiptap/extension-document';
 import Focus from '@tiptap/extension-focus';
@@ -27,6 +28,7 @@ import { LinkOptions } from '@tiptap/extension-link';
 import { HeadingExtension } from '../nodes/heading/heading';
 import { ParagraphExtension } from '../nodes/paragraph/paragraph';
 import { RepeatExtension } from '../nodes/repeat/repeat';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 
 export type MailyKitOptions = {
   linkCard?: Partial<LinkCardOptions> | false;
@@ -58,6 +60,41 @@ export const MailyKit = Extension.create<MailyKitOptions>({
   },
 
   addExtensions() {
+    // Extend StarterKit-provided nodes with nodeIdAttribute for the
+    // Error Location Protocol
+    const BlockquoteWithId = TiptapBlockquote.extend({
+      addAttributes() {
+        return {
+          ...this.parent?.(),
+          ...nodeIdAttribute(),
+        };
+      },
+    });
+    const BulletListWithId = TiptapBulletList.extend({
+      addAttributes() {
+        return {
+          ...this.parent?.(),
+          ...nodeIdAttribute(),
+        };
+      },
+    });
+    const OrderedListWithId = TiptapOrderedList.extend({
+      addAttributes() {
+        return {
+          ...this.parent?.(),
+          ...nodeIdAttribute(),
+        };
+      },
+    });
+    const ListItemWithId = TiptapListItem.extend({
+      addAttributes() {
+        return {
+          ...this.parent?.(),
+          ...nodeIdAttribute(),
+        };
+      },
+    });
+
     const extensions: AnyExtension[] = [
       Document.extend({
         content: '(block|columns)+',
@@ -69,33 +106,38 @@ export const MailyKit = Extension.create<MailyKitOptions>({
               'mly:px-1 mly:relative mly:py-0.5 mly:bg-[#efefef] mly:text-sm mly:rounded-md mly:tracking-normal mly:font-normal',
           },
         },
-        blockquote: {
-          HTMLAttributes: {
-            class:
-              'mly:not-prose mly:border-l-4 mly:border-gray-300 mly:pl-4 mly:mt-4 mly:mb-4 mly:relative',
-          },
-        },
-        bulletList: {
-          HTMLAttributes: {
-            class: 'mly:relative',
-          },
-        },
-        orderedList: {
-          HTMLAttributes: {
-            class: 'mly:relative',
-          },
-        },
+        blockquote: false,
+        bulletList: false,
+        orderedList: false,
+        listItem: false,
         heading: false,
         paragraph: false,
         horizontalRule: false,
         dropcursor: false,
         document: false,
       }) as AnyExtension,
+      BlockquoteWithId.configure({
+        HTMLAttributes: {
+          class:
+            'mly:not-prose mly:border-l-4 mly:border-gray-300 mly:pl-4 mly:mt-4 mly:mb-4 mly:relative',
+        },
+      }),
+      BulletListWithId.configure({
+        HTMLAttributes: {
+          class: 'mly:relative',
+        },
+      }),
+      OrderedListWithId.configure({
+        HTMLAttributes: {
+          class: 'mly:relative',
+        },
+      }),
+      ListItemWithId,
       Underline,
-      Color.configure({ types: [TextStyle.name, ListItem.name] }),
+      Color.configure({ types: [TextStyle.name, TiptapListItem.name] }),
       TextStyle.configure(),
       TextAlign.configure({
-        types: [Paragraph.name, Heading.name, Footer.name],
+        types: [Paragraph.name, HeadingExtension.name, Footer.name],
       }),
       HorizontalRule,
       Footer,

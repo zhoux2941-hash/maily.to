@@ -3,7 +3,8 @@ import type { Route } from './+types/api.v1.emails.preview';
 import { serializeZodError } from '~/lib/errors';
 import { apiConfigCookie } from '~/lib/api-config.server';
 import { json } from '~/lib/response';
-import { render } from '@maily-to/render';
+import { renderWithErrors } from '@maily-to/render';
+import { TemplateErrorCode } from '@maily-to/shared';
 import { Resend } from 'resend';
 
 export async function action(args: Route.ActionArgs) {
@@ -42,11 +43,45 @@ export async function action(args: Route.ActionArgs) {
   }
 
   const { content, previewText, from, to, replyTo, subject } = bodyData;
-  const jsonContent = JSON.parse(content);
-  const html = await render(jsonContent, {
+
+  // Safe JSON parse
+  let jsonContent;
+  try {
+    jsonContent = JSON.parse(content);
+  } catch {
+    return json(
+      {
+        status: 400,
+        message: 'Template content is not valid JSON',
+        errors: [
+          {
+            code: TemplateErrorCode.V_MALFORMED_JSON,
+            message: 'Template content is not valid JSON',
+            severity: 'error',
+            location: { nodeType: 'unknown', path: [] },
+          },
+        ],
+      },
+      { status: 400 }
+    );
+  }
+
+  const result = await renderWithErrors(jsonContent, {
     preview: previewText,
   });
 
+  if (result.errors.some((e) => e.severity === 'error')) {
+    return json(
+      {
+        status: 422,
+        message: 'Template has errors that prevent sending',
+        errors: result.errors,
+      },
+      { status: 422 }
+    );
+  }
+
+  const html = result.html!;
   const resend = new Resend(apiKey);
 
   const enrichedTo = Array.isArray(to)

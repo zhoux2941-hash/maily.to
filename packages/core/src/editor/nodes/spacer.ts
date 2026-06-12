@@ -1,5 +1,6 @@
 import { mergeAttributes, Node } from '@tiptap/core';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from './section/section';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 
 export interface SpacerOptions {
   height: number;
@@ -28,6 +29,7 @@ export const Spacer = Node.create<SpacerOptions>({
   draggable: true,
   addAttributes() {
     return {
+      ...nodeIdAttribute(),
       height: {
         default: DEFAULT_SPACER_HEIGHT,
         parseHTML: (element) => Number(element.getAttribute('data-height')),

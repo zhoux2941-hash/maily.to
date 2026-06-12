@@ -3,6 +3,7 @@ import { updateAttributes } from '@/editor/utils/update-attribute';
 import { mergeAttributes } from '@tiptap/core';
 import { Node } from '@tiptap/core';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from '../section/section';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 import { v4 as uuidv4 } from 'uuid';
 
 export const DEFAULT_COLUMNS_GAP = 8;
@@ -30,6 +31,7 @@ export const ColumnsExtension = Node.create({
 
   addAttributes() {
     return {
+      ...nodeIdAttribute(),
       showIfKey: {
         default: DEFAULT_SECTION_SHOW_IF_KEY,
         parseHTML: (element) => {

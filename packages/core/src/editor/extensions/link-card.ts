@@ -1,6 +1,7 @@
 import { mergeAttributes, Node } from '@tiptap/core';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { LinkCardComponent } from '../nodes/link-card';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -20,6 +21,7 @@ export const LinkCardExtension = Node.create({
 
   addAttributes() {
     return {
+      ...nodeIdAttribute(),
       mailyComponent: {
         default: 'linkCard',
       },

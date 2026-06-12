@@ -1,6 +1,7 @@
 import type { FocusPosition, Editor as TiptapEditor } from '@tiptap/core';
+import type { TemplateError } from '@maily-to/shared';
 import { Loader2Icon } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { cn } from '~/lib/classname';
 import type { Database } from '~/types/database';
 
@@ -14,12 +15,36 @@ type EmailEditorProps = {
   defaultContent: Database['public']['Tables']['mails']['Row']['content'];
   setEditor: (editor: TiptapEditor) => void;
   autofocus?: FocusPosition;
+  errors?: TemplateError[];
+  onContentUpdate?: () => void;
 };
 
 export function EmailEditor(props: EmailEditorProps) {
-  const { defaultContent, setEditor, autofocus } = props;
+  const {
+    defaultContent,
+    setEditor,
+    autofocus,
+    errors,
+    onContentUpdate,
+  } = props;
 
   const [isLoading, setIsLoading] = useState(true);
+  const [editorInstance, setEditorInstance] = useState<TiptapEditor | null>(
+    null
+  );
+
+  // Update error decorations when errors change
+  useEffect(() => {
+    if (!editorInstance || !errors) return;
+    const ext = editorInstance.extensionManager.extensions.find(
+      (e) => e.name === 'errorDecoration'
+    );
+    if (ext) {
+      ext.options.errors = errors;
+      // Trigger a transaction to re-render decorations
+      editorInstance.view.dispatch(editorInstance.view.state.tr);
+    }
+  }, [editorInstance, errors]);
 
   return (
     <>
@@ -46,10 +71,12 @@ export function EmailEditor(props: EmailEditorProps) {
           }
           onCreate={(editor) => {
             setIsLoading(false);
+            setEditorInstance(editor);
             setEditor(editor);
           }}
           onUpdate={(editor) => {
             setEditor(editor);
+            onContentUpdate?.();
           }}
         />
       </Suspense>

@@ -1,5 +1,6 @@
 import { mergeAttributes, Node } from '@tiptap/core';
 import { PluginKey, Plugin } from '@tiptap/pm/state';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 
 export interface InlineImageOptions {
   /**
@@ -41,6 +42,7 @@ export const InlineImageExtension = Node.create<InlineImageOptions>({
 
   addAttributes() {
     return {
+      ...nodeIdAttribute(),
       height: {
         default: DEFAULT_INLINE_IMAGE_HEIGHT,
       },

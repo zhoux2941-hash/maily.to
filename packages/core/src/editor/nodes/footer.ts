@@ -3,6 +3,7 @@ import {
   AllowedTextDirection,
   DEFAULT_TEXT_DIRECTION,
 } from './paragraph/paragraph';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 
 export interface FooterOptions {
   HTMLAttributes: Record<string, any>;
@@ -24,6 +25,7 @@ export const Footer = Node.create<FooterOptions>({
 
   addAttributes() {
     return {
+      ...nodeIdAttribute(),
       'maily-component': {
         default: 'footer',
         renderHTML: (attributes) => {

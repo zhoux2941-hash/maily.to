@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import type { Route } from './+types/api.v1.emails.preview';
-import { render } from '@maily-to/render';
+import { renderWithErrors } from '@maily-to/render';
 import { serializeZodError } from '~/lib/errors';
+import { json } from '~/lib/response';
 import { allowedFallbackFonts, allowedFontFormats } from '@maily-to/shared';
+import { TemplateErrorCode } from '@maily-to/shared';
 
 export const DEFAULT_EDITOR_THEME_SCHEMA = z.object({
   container: z
@@ -76,11 +78,40 @@ export async function action(args: Route.ActionArgs) {
   }
 
   const { content, previewText } = bodyData;
-  const html = await render(JSON.parse(content), {
+
+  // Safe JSON parse
+  let jsonContent;
+  try {
+    jsonContent = JSON.parse(content);
+  } catch {
+    return json(
+      {
+        html: '',
+        errors: [
+          {
+            code: TemplateErrorCode.V_MALFORMED_JSON,
+            message: 'Template content is not valid JSON',
+            severity: 'error',
+            location: { nodeType: 'unknown', path: [] },
+          },
+        ],
+      },
+      { status: 400 }
+    );
+  }
+
+  const result = await renderWithErrors(jsonContent, {
     pretty: true,
     preview: previewText,
     theme: bodyData.theme,
   });
 
-  return { html };
+  if (result.errors.some((e) => e.severity === 'error')) {
+    return json(
+      { html: result.html || '', errors: result.errors },
+      { status: 422 }
+    );
+  }
+
+  return { html: result.html, errors: result.errors };
 }

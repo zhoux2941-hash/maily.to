@@ -1,7 +1,15 @@
 import { InputRule } from '@tiptap/core';
 import { HorizontalRule as TipTapHorizontalRule } from '@tiptap/extension-horizontal-rule';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 
 export const HorizontalRule = TipTapHorizontalRule.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      ...nodeIdAttribute(),
+    };
+  },
+
   addInputRules() {
     return [
       new InputRule({

@@ -1,6 +1,7 @@
 import { Command } from '@tiptap/core';
 import TiptapParagraph from '@tiptap/extension-paragraph';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from '../section/section';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 
 export const allowedTextDirection = ['ltr', 'rtl'] as const;
 export type AllowedTextDirection = (typeof allowedTextDirection)[number];
@@ -18,6 +19,7 @@ export const ParagraphExtension = TiptapParagraph.extend({
   addAttributes() {
     return {
       ...(this?.parent?.() || {}),
+      ...nodeIdAttribute(),
       textDirection: {
         default: DEFAULT_TEXT_DIRECTION,
         parseHTML: (element) => {

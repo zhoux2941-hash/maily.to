@@ -3,6 +3,7 @@ import { ReactNodeViewRenderer } from '@tiptap/react';
 import { RepeatView } from './repeat-view';
 import { updateAttributes } from '@/editor/utils/update-attribute';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from '../section/section';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 
 type RepeatAttributes = {
   each: string;
@@ -28,6 +29,7 @@ export const RepeatExtension = Node.create({
 
   addAttributes() {
     return {
+      ...nodeIdAttribute(),
       each: {
         default: 'items',
         parseHTML: (element) => {

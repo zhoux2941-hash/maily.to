@@ -1,4 +1,5 @@
 import { updateAttributes } from '@/editor/utils/update-attribute';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 import { mergeAttributes, Node } from '@tiptap/core';
 
 export const DEFAULT_SECTION_BACKGROUND_COLOR = '#f7f7f7';
@@ -57,6 +58,7 @@ export const SectionExtension = Node.create({
 
   addAttributes() {
     return {
+      ...nodeIdAttribute(),
       borderRadius: {
         default: 0,
         parseHTML: (element) => {

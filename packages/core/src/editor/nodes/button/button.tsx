@@ -4,6 +4,7 @@ import { ButtonView } from './button-view';
 import { updateAttributes } from '@/editor/utils/update-attribute';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from '../section/section';
 import { AllowedLogoAlignment } from '../logo/logo';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 
 export const DEFAULT_BUTTON_ALIGNMENT: AllowedLogoAlignment = 'left';
 export const DEFAULT_BUTTON_VARIANT: AllowedButtonVariant = 'filled';
@@ -61,6 +62,7 @@ export const ButtonExtension = Node.create({
 
   addAttributes() {
     return {
+      ...nodeIdAttribute(),
       text: {
         default: 'Button',
         parseHTML: (element) => {

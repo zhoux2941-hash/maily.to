@@ -1,6 +1,7 @@
 import { updateAttributes } from '@/editor/utils/update-attribute';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { v4 as uuidv4 } from 'uuid';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 
 export const DEFAULT_COLUMN_WIDTH = 'auto';
 
@@ -38,6 +39,7 @@ export const ColumnExtension = Node.create({
 
   addAttributes() {
     return {
+      ...nodeIdAttribute(),
       columnId: {
         default: null,
         parseHTML: (element) =>

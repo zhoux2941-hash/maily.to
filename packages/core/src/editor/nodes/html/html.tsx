@@ -11,6 +11,7 @@ import html from 'highlight.js/lib/languages/xml';
 import { createLowlight, common } from 'lowlight';
 import { HTMLCodeBlockView } from './html-view';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from '@/extensions';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 
 const lowlight = createLowlight(common);
 lowlight.register('html', html);
@@ -50,6 +51,7 @@ export const HTMLCodeBlockExtension = CodeBlockLowlight.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
+      ...nodeIdAttribute(),
       activeTab: 'code',
       showIfKey: {
         default: DEFAULT_SECTION_SHOW_IF_KEY,

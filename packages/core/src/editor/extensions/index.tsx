@@ -9,6 +9,8 @@ import { PlaceholderExtension } from './placeholder';
 import { SlashCommandExtension } from './slash-command/slash-command';
 import { getSlashCommandSuggestions } from './slash-command/slash-command-view';
 import { SelectionExtension } from './selection/selection';
+import { NodeIdExtension } from './node-id';
+import { ErrorDecorationExtension } from './error-decoration';
 
 type ExtensionsProps = Partial<MailyContextType> & {
   extensions?: AnyExtension[];
@@ -19,6 +21,8 @@ export function extensions(props: ExtensionsProps) {
 
   const defaultExtensions = [
     MailyKit,
+    NodeIdExtension,
+    ErrorDecorationExtension,
     SlashCommandExtension.configure({
       suggestion: getSlashCommandSuggestions(blocks),
     }),

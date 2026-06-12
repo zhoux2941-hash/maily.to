@@ -7,8 +7,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from './ui/dialog';
-import { httpPost } from '~/lib/http';
+import { FetchError, httpPost } from '~/lib/http';
 import type { Editor } from '@tiptap/core';
+import type { TemplateError } from '@maily-to/shared';
 import { useState } from 'react';
 import { EmailPreviewIFrame } from './email-preview-iframe';
 import { EyeIcon, Loader2Icon } from 'lucide-react';
@@ -18,14 +19,16 @@ type PreviewEmailDialogProps = {
   subject?: string;
   previewText?: string;
   editor: Editor | null;
+  onErrors?: (errors: TemplateError[]) => void;
 };
 
 type PreviewEmailResponse = {
   html: string;
+  errors?: TemplateError[];
 };
 
 export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
-  const { subject = '', previewText = '', editor } = props;
+  const { subject = '', previewText = '', editor, onErrors } = props;
 
   const [open, setOpen] = useState(false);
   const [html, setHtml] = useState('');
@@ -39,10 +42,16 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
       });
     },
     onSuccess: (data) => {
-      setHtml(data?.html);
+      if (data?.errors?.length) {
+        onErrors?.(data.errors);
+      }
+      setHtml(data?.html || '');
       setOpen(true);
     },
     onError: (error) => {
+      if (FetchError.isFetchError(error) && error.errors?.length) {
+        onErrors?.(error.errors);
+      }
       toast.error(error?.message || 'Failed to preview email');
     },
   });

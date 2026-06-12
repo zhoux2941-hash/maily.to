@@ -8,6 +8,7 @@ import {
   VariableSuggestionsPopoverType,
 } from './variable-suggestions-popover';
 import { DefaultRenderVariable, VariableView } from './variable-view';
+import { nodeIdAttribute } from '@/editor/utils/node-id-attribute';
 
 export type Variable = {
   name: string;
@@ -157,6 +158,7 @@ export const VariableExtension = Node.create<VariableOptions, VariableStorage>({
 
   addAttributes() {
     return {
+      ...nodeIdAttribute(),
       id: {
         default: null,
         parseHTML: (element) => element.getAttribute('data-id'),

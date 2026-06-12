@@ -1,3 +1,5 @@
+import type { TemplateError } from '@maily-to/shared';
+
 type HttpOptionsType = RequestInit;
 
 type AppResponse = Record<string, any>;
@@ -5,11 +7,13 @@ type AppResponse = Record<string, any>;
 export class FetchError extends Error {
   status: number;
   message: string;
+  errors: TemplateError[];
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, errors: TemplateError[] = []) {
     super(message);
     this.status = status;
     this.message = message;
+    this.errors = errors;
   }
 
   static isFetchError(error: any): error is FetchError {
@@ -60,7 +64,11 @@ export async function httpCall<ResponseType = AppResponse>(
 
     if (!response.ok) {
       if ('errors' in data) {
-        throw new FetchError(response.status, data.message);
+        throw new FetchError(
+          response.status,
+          data.message,
+          data.errors || []
+        );
       } else {
         throw new Error('An unexpected error occurred');
       }

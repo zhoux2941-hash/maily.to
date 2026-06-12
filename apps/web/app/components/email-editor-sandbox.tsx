@@ -10,12 +10,14 @@ import {
 import { useState } from 'react';
 import { useNavigate, useRevalidator } from 'react-router';
 import { toast } from 'sonner';
+import type { TemplateError } from '@maily-to/shared';
 import { cn } from '~/lib/classname';
 import { FetchError, httpPost } from '~/lib/http';
 import type { Database } from '~/types/database';
 import { CopyEmailHtml } from './copy-email-html';
 import { DeleteEmailDialog } from './delete-email-dialog';
 import { EmailEditor } from './email-editor';
+import { ErrorPanel } from './error-panel';
 import { PreviewEmailDialog } from './preview-email-dialog';
 import { PreviewTextInfo } from './preview-text-info';
 import { Input } from './ui/input';
@@ -57,6 +59,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [showReplyTo, setShowReplyTo] = useState(false);
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [templateErrors, setTemplateErrors] = useState<TemplateError[]>([]);
 
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
@@ -109,6 +112,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             subject={subject}
             previewText={previewText}
             editor={editor}
+            onErrors={setTemplateErrors}
           />
           <CopyEmailHtml previewText={previewText} editor={editor} />
           <button
@@ -119,7 +123,12 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
               toast.promise(sendTestEmail(), {
                 loading: 'Sending Test Email...',
                 success: 'Test Email has been sent',
-                error: (err) => err?.message || 'Failed to send test email',
+                error: (err) => {
+                  if (FetchError.isFetchError(err) && err.errors?.length) {
+                    setTemplateErrors(err.errors);
+                  }
+                  return err?.message || 'Failed to send test email';
+                },
               });
             }}
           >
@@ -316,10 +325,22 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
         </div>
       </div>
 
+      {templateErrors.length > 0 && (
+        <div className="mb-4">
+          <ErrorPanel
+            errors={templateErrors}
+            editor={editor}
+            onDismiss={() => setTemplateErrors([])}
+          />
+        </div>
+      )}
+
       <EmailEditor
         defaultContent={template?.content || JSON.stringify(defaultEmailJSON)}
         setEditor={setEditor}
         autofocus={autofocus}
+        errors={templateErrors}
+        onContentUpdate={() => setTemplateErrors([])}
       />
     </>
   );
