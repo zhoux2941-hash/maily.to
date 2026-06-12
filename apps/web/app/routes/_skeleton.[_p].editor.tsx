@@ -31,6 +31,9 @@ import type { Editor as TiptapEditor } from '@tiptap/core';
 import { useMutation } from '@tanstack/react-query';
 import { httpPost } from '~/lib/http';
 import { toast } from 'sonner';
+import type { DependencyReport } from '@maily-to/render';
+import { TemplateDependencyCheck } from '~/components/template-dependency-check';
+import { notifyDependencyWarnings } from '~/lib/dependency-check';
 import type { Route } from './+types/_skeleton.[_p].editor';
 import { Base64 } from 'js-base64';
 
@@ -57,6 +60,7 @@ export default function SkeletonEditor(props: Route.ComponentProps) {
     loaderData.theme
   );
   const editorRef = useRef<TiptapEditor | null>(null);
+  const [editor, setEditor] = useState<TiptapEditor | null>(null);
 
   useEffect(() => {
     const base64 = Base64.encodeURI(JSON.stringify(editorTheme));
@@ -70,12 +74,17 @@ export default function SkeletonEditor(props: Route.ComponentProps) {
   const { mutateAsync: previewEmail, isPending } = useMutation({
     mutationFn: async () => {
       const json = editorRef.current?.getJSON();
-      return httpPost<{ html: string }>('/api/v1/emails/preview', {
-        content: JSON.stringify(json),
-        theme: editorTheme,
-      });
+      return httpPost<{ html: string } & DependencyReport>(
+        '/api/v1/emails/preview',
+        {
+          content: JSON.stringify(json),
+          theme: editorTheme,
+        }
+      );
     },
     onSuccess: (data) => {
+      notifyDependencyWarnings(data?.warnings);
+
       const newWindow = window.open('about:blank', '_blank');
       newWindow?.focus();
 
@@ -102,7 +111,7 @@ export default function SkeletonEditor(props: Route.ComponentProps) {
       style={getMailyCssVariables(editorTheme)}
     >
       <div className="grow">
-        <div className="flex items-center border-b px-10 py-4">
+        <div className="flex items-center gap-2 border-b px-10 py-4">
           <button
             className="flex items-center gap-2 rounded-lg bg-black p-2 px-4 pr-5 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"
             disabled={isPending}
@@ -114,6 +123,8 @@ export default function SkeletonEditor(props: Route.ComponentProps) {
             {!isPending && <EyeIcon className="size-4" />}
             Preview
           </button>
+
+          <TemplateDependencyCheck editor={editor} theme={editorTheme} />
         </div>
         <div className="px-10 py-6">
           <Suspense>
@@ -134,9 +145,11 @@ export default function SkeletonEditor(props: Route.ComponentProps) {
               contentJson={defaultEmailJSON}
               onCreate={(editor) => {
                 editorRef.current = editor;
+                setEditor(editor);
               }}
               onUpdate={(editor) => {
                 editorRef.current = editor;
+                setEditor(editor);
               }}
             />
           </Suspense>

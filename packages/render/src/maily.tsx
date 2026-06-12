@@ -35,6 +35,12 @@ import {
   DEFAULT_LINK_TEXT_COLOR,
 } from '@maily-to/shared';
 import { Preheader } from './preheader';
+import type {
+  DependencyReport,
+  DependencyType,
+  TemplateDependency,
+} from './dependencies';
+import { buildWarnings } from './dependencies';
 
 interface NodeOptions {
   parent?: JSONContent;
@@ -432,6 +438,387 @@ export class Maily {
     } catch (err) {
       return false;
     }
+  }
+
+  /**
+   * `getDependencies` consolidates every external dependency a template pulls in
+   * (image URLs, button/link hrefs, variable-driven links, the theme web font,
+   * the inbox preview text and the open-tracking pixel).
+   *
+   * It does NOT only scan the editor JSON — it combines the JSON walk (which
+   * keeps the structure: type + is-variable + variable name) with the render
+   * result (the final landed values: resolved variables, repeat-expanded URLs,
+   * the actually-emitted font/preview/pixel). This is what every surface
+   * (Preview / Copy HTML / Test Send) uses, so the warning "口径" is identical.
+   *
+   * @param options.html - An already rendered HTML string to reuse (avoids a
+   *  second render when the caller has just rendered the same content).
+   */
+  async getDependencies(options?: {
+    html?: string;
+  }): Promise<DependencyReport> {
+    const html = options?.html ?? (await this.render());
+
+    const deps = new Map<string, TemplateDependency>();
+    const keyOf = (type: DependencyType, isVariable: boolean, value: string) =>
+      `${type}|${isVariable ? 'var' : 'lit'}|${value}`;
+
+    const upsertDeclared = (
+      type: DependencyType,
+      isVariable: boolean,
+      value: string
+    ) => {
+      const key = keyOf(type, isVariable, value);
+      const existing = deps.get(key);
+      if (existing) {
+        existing.occurrences += 1;
+        return;
+      }
+      deps.set(key, {
+        type,
+        value,
+        isVariable,
+        resolvedValues: [],
+        origin: 'content',
+        occurrences: 1,
+      });
+    };
+
+    const pushResolved = (
+      type: DependencyType,
+      isVariable: boolean,
+      value: string,
+      resolved: string
+    ) => {
+      if (!resolved || !resolved.trim()) {
+        return;
+      }
+      const key = keyOf(type, isVariable, value);
+      const existing = deps.get(key);
+      if (existing) {
+        existing.resolvedValues.push(resolved);
+        return;
+      }
+      deps.set(key, {
+        type,
+        value,
+        isVariable,
+        resolvedValues: [resolved],
+        origin: 'content',
+        occurrences: 1,
+      });
+    };
+
+    // ---- JSON pass (structural): enumerate every declared dependency. ----
+    // Recurses through ALL container nodes (including `repeat`/`for` templates)
+    // so a link declared inside a repeat is listed even when no payload exists.
+    const declareNode = (node: JSONContent) => {
+      const attrs = node.attrs || {};
+      const type = node.type;
+
+      if (type === 'image' || type === 'inlineImage') {
+        if (attrs.src) {
+          const isVar = Boolean(attrs.isSrcVariable);
+          upsertDeclared(
+            'image',
+            isVar,
+            isVar ? this.removeLinkProtocol(attrs.src) : attrs.src
+          );
+        }
+        if (attrs.externalLink) {
+          const isVar = Boolean(attrs.isExternalLinkVariable);
+          upsertDeclared(
+            isVar ? 'variable-link' : 'link',
+            isVar,
+            isVar
+              ? this.removeLinkProtocol(attrs.externalLink)
+              : attrs.externalLink
+          );
+        }
+      } else if (type === 'logo') {
+        if (attrs.src) {
+          const isVar = Boolean(attrs.isSrcVariable);
+          upsertDeclared(
+            'image',
+            isVar,
+            isVar ? this.removeLinkProtocol(attrs.src) : attrs.src
+          );
+        }
+      } else if (type === 'button') {
+        const isVar = Boolean(attrs.isUrlVariable);
+        const url = attrs.url || '';
+        // Recorded even when empty so the `empty-href` warning can fire.
+        upsertDeclared(
+          isVar ? 'variable-link' : 'button-link',
+          isVar,
+          isVar ? this.removeLinkProtocol(url) : url
+        );
+      } else if (type === 'linkCard') {
+        if (attrs.link) {
+          upsertDeclared('link', false, attrs.link);
+        }
+        if (attrs.image) {
+          upsertDeclared('image', false, attrs.image);
+        }
+      }
+
+      (node.marks || []).forEach((mark) => {
+        if (mark.type !== 'link') {
+          return;
+        }
+        const href = mark.attrs?.href;
+        if (!href) {
+          return;
+        }
+        const isVar = Boolean(mark.attrs?.isUrlVariable);
+        upsertDeclared(
+          isVar ? 'variable-link' : 'link',
+          isVar,
+          isVar ? this.removeLinkProtocol(href) : href
+        );
+      });
+
+      (node.content || []).forEach(declareNode);
+    };
+
+    // ---- Render pass (resolution): compute the FINAL landed value(s). ----
+    // Mirrors the renderer exactly by calling the same private resolvers and by
+    // expanding `repeat` with the same payload values.
+    const resolveVariableLink = (raw: string, payloadValue?: PayloadValue) =>
+      this.variableUrlValue(raw, { payloadValue });
+    const resolveLiteralLink = (raw: string) => this.linkValues.get(raw) || raw;
+
+    const resolveNode = (node: JSONContent, payloadValue?: PayloadValue) => {
+      const type = node.type;
+
+      if (type === 'repeat' || type === 'for') {
+        const each = node.attrs?.each || '';
+        const scope = typeof payloadValue === 'object' ? payloadValue : {};
+        const values = this.payloadValues.get(each) ?? scope[each] ?? [];
+        if (Array.isArray(values)) {
+          values.forEach((item) => {
+            (node.content || []).forEach((child) => resolveNode(child, item));
+          });
+        }
+        return; // do not also recurse generically — items above cover it
+      }
+
+      const attrs = node.attrs || {};
+
+      if (type === 'image' || type === 'inlineImage') {
+        if (attrs.src) {
+          const isVar = Boolean(attrs.isSrcVariable);
+          const value = isVar ? this.removeLinkProtocol(attrs.src) : attrs.src;
+          pushResolved(
+            'image',
+            isVar,
+            value,
+            isVar ? resolveVariableLink(attrs.src, payloadValue) : attrs.src
+          );
+        }
+        if (attrs.externalLink) {
+          const isVar = Boolean(attrs.isExternalLinkVariable);
+          const value = isVar
+            ? this.removeLinkProtocol(attrs.externalLink)
+            : attrs.externalLink;
+          pushResolved(
+            isVar ? 'variable-link' : 'link',
+            isVar,
+            value,
+            isVar
+              ? resolveVariableLink(attrs.externalLink, payloadValue)
+              : resolveLiteralLink(attrs.externalLink)
+          );
+        }
+      } else if (type === 'logo') {
+        if (attrs.src) {
+          const isVar = Boolean(attrs.isSrcVariable);
+          const value = isVar ? this.removeLinkProtocol(attrs.src) : attrs.src;
+          pushResolved(
+            'image',
+            isVar,
+            value,
+            isVar ? resolveVariableLink(attrs.src, payloadValue) : attrs.src
+          );
+        }
+      } else if (type === 'button') {
+        const isVar = Boolean(attrs.isUrlVariable);
+        const url = attrs.url || '';
+        const value = isVar ? this.removeLinkProtocol(url) : url;
+        pushResolved(
+          isVar ? 'variable-link' : 'button-link',
+          isVar,
+          value,
+          isVar
+            ? resolveVariableLink(url, payloadValue)
+            : resolveLiteralLink(url)
+        );
+      } else if (type === 'linkCard') {
+        if (attrs.link) {
+          const resolved =
+            this.linkValues.get(attrs.link) ||
+            this.variableValues.get(attrs.link) ||
+            attrs.link;
+          pushResolved('link', false, attrs.link, resolved);
+        }
+        if (attrs.image) {
+          pushResolved('image', false, attrs.image, attrs.image);
+        }
+      }
+
+      (node.marks || []).forEach((mark) => {
+        if (mark.type !== 'link') {
+          return;
+        }
+        const href = mark.attrs?.href;
+        if (!href) {
+          return;
+        }
+        const isVar = Boolean(mark.attrs?.isUrlVariable);
+        const value = isVar ? this.removeLinkProtocol(href) : href;
+        pushResolved(
+          isVar ? 'variable-link' : 'link',
+          isVar,
+          value,
+          isVar
+            ? resolveVariableLink(href, payloadValue)
+            : resolveLiteralLink(href)
+        );
+      });
+
+      (node.content || []).forEach((child) => resolveNode(child, payloadValue));
+    };
+
+    const rootNodes = this.content.content || [];
+    rootNodes.forEach((node) => declareNode(node));
+    rootNodes.forEach((node) => resolveNode(node, undefined));
+
+    // ---- Fallback + dedupe resolved values for the content dependencies. ----
+    const uniq = (values: string[]) => Array.from(new Set(values));
+    for (const dep of deps.values()) {
+      if (dep.resolvedValues.length === 0) {
+        if (dep.isVariable) {
+          const resolved = this.shouldReplaceVariableValues
+            ? (this.variableValues.get(dep.value) ??
+              this.variableFormatter({ variable: dep.value }))
+            : this.variableFormatter({ variable: dep.value });
+          dep.resolvedValues = [resolved];
+        } else if (dep.value.trim() !== '') {
+          dep.resolvedValues = [dep.value];
+        }
+      }
+      dep.resolvedValues = uniq(dep.resolvedValues);
+    }
+
+    const dependencies: TemplateDependency[] = Array.from(deps.values());
+
+    // ---- Config pass: web font, preview text, tracking pixel. ----
+    const fontFaceUrls: string[] = [];
+    const fontFaceRegex =
+      /@font-face\s*\{[^}]*?url\(\s*['"]?([^'")]+)['"]?\s*\)/gi;
+    let fontMatch: RegExpExecArray | null;
+    while ((fontMatch = fontFaceRegex.exec(html)) !== null) {
+      fontFaceUrls.push(fontMatch[1]);
+    }
+
+    const effectiveFont = this.config.theme?.font || DEFAULT_FONT;
+    const webFontUrl = effectiveFont?.webFont?.url || '';
+    dependencies.push({
+      type: 'web-font',
+      value: webFontUrl,
+      isVariable: false,
+      resolvedValues: uniq(
+        fontFaceUrls.length ? fontFaceUrls : webFontUrl ? [webFontUrl] : []
+      ),
+      origin: 'config',
+      occurrences: 1,
+    });
+
+    if (this.config.preview != null) {
+      const renderedPreview = this.preheader.render(this.config.preview);
+      if (renderedPreview.trim() !== '') {
+        dependencies.push({
+          type: 'preview-text',
+          value: renderedPreview,
+          isVariable: false,
+          resolvedValues: [renderedPreview],
+          origin: 'config',
+          occurrences: 1,
+        });
+      }
+    }
+
+    if (this.openTrackingPixel) {
+      dependencies.push({
+        type: 'tracking-pixel',
+        value: this.openTrackingPixel,
+        isVariable: false,
+        resolvedValues: [this.openTrackingPixel],
+        origin: 'config',
+        occurrences: 1,
+      });
+    }
+
+    // ---- Render-DOM safety net: catch any landed URL the walk missed. ----
+    const knownValues = new Set<string>();
+    for (const dep of dependencies) {
+      knownValues.add(dep.value);
+      dep.resolvedValues.forEach((value) => knownValues.add(value));
+    }
+
+    const root = parse(html);
+    const domUrls: { url: string; type: DependencyType }[] = [];
+    root.querySelectorAll('img').forEach((el) => {
+      const src = el.getAttribute('src');
+      if (src) {
+        domUrls.push({ url: src, type: 'image' });
+      }
+    });
+    root.querySelectorAll('a').forEach((el) => {
+      const href = el.getAttribute('href');
+      if (href) {
+        domUrls.push({ url: href, type: 'link' });
+      }
+    });
+
+    const skipDomUrl = (url: string) => {
+      const v = url.trim();
+      return (
+        v === '' ||
+        v === '#' ||
+        v.startsWith('mailto:') ||
+        v.startsWith('tel:') ||
+        v.startsWith('data:') ||
+        knownValues.has(v)
+      );
+    };
+
+    const renderOnly = new Map<string, TemplateDependency>();
+    for (const { url, type } of domUrls) {
+      if (skipDomUrl(url)) {
+        continue;
+      }
+      const key = keyOf(type, false, url);
+      const existing = renderOnly.get(key);
+      if (existing) {
+        existing.occurrences += 1;
+        continue;
+      }
+      renderOnly.set(key, {
+        type,
+        value: url,
+        isVariable: false,
+        resolvedValues: [url],
+        origin: 'content',
+        occurrences: 1,
+      });
+    }
+    dependencies.push(...renderOnly.values());
+
+    return {
+      dependencies,
+      warnings: buildWarnings(dependencies),
+    };
   }
 
   async render(

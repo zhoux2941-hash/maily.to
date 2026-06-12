@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm --filter @maily-to/render test)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm --filter @maily-to/shared build)",
+      "Bash(pnpm --filter @maily-to/render build)",
+      "Bash(pnpm lint:*)",
+      "Bash(pnpm --filter @maily-to/web typecheck)",
+      "Bash(echo \"TYPECHECK_EXIT=$?\")",
+      "Read(//tmp/**)",
+      "Bash(npx prettier:*)"
+    ]
+  }
+}

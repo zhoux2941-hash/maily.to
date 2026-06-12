@@ -12,12 +12,17 @@ import { useNavigate, useRevalidator } from 'react-router';
 import { toast } from 'sonner';
 import { cn } from '~/lib/classname';
 import { FetchError, httpPost } from '~/lib/http';
+import {
+  fetchDependencies,
+  notifyDependencyWarnings,
+} from '~/lib/dependency-check';
 import type { Database } from '~/types/database';
 import { CopyEmailHtml } from './copy-email-html';
 import { DeleteEmailDialog } from './delete-email-dialog';
 import { EmailEditor } from './email-editor';
 import { PreviewEmailDialog } from './preview-email-dialog';
 import { PreviewTextInfo } from './preview-text-info';
+import { TemplateDependencyCheck } from './template-dependency-check';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import defaultEmailJSON from '~/lib/default-editor-json.json';
@@ -111,11 +116,21 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             editor={editor}
           />
           <CopyEmailHtml previewText={previewText} editor={editor} />
+          <TemplateDependencyCheck editor={editor} previewText={previewText} />
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
             disabled={isSendTestEmailPending}
-            onClick={() => {
+            onClick={async () => {
+              // Same dependency "口径" as Preview / Copy HTML: surface warnings
+              // as a non-blocking toast, then send regardless of the outcome.
+              try {
+                const report = await fetchDependencies(editor, { previewText });
+                notifyDependencyWarnings(report.warnings);
+              } catch {
+                // Dependency check is best-effort and must never block sending.
+              }
+
               toast.promise(sendTestEmail(), {
                 loading: 'Sending Test Email...',
                 success: 'Test Email has been sent',

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Route } from './+types/api.v1.emails.preview';
-import { render } from '@maily-to/render';
+import { Maily } from '@maily-to/render';
 import { serializeZodError } from '~/lib/errors';
 import { allowedFallbackFonts, allowedFontFormats } from '@maily-to/shared';
 
@@ -76,11 +76,18 @@ export async function action(args: Route.ActionArgs) {
   }
 
   const { content, previewText } = bodyData;
-  const html = await render(JSON.parse(content), {
-    pretty: true,
-    preview: previewText,
-    theme: bodyData.theme,
-  });
+  const maily = new Maily(JSON.parse(content));
+  maily.setPreviewText(previewText);
+  maily.setTheme(bodyData.theme || {});
 
-  return { html };
+  // Render once and reuse the HTML to extract dependencies, so Preview / Copy
+  // HTML get the same dependency warnings without a second render.
+  const html = await maily.render({ pretty: true });
+  const report = await maily.getDependencies({ html });
+
+  return {
+    html,
+    dependencies: report.dependencies,
+    warnings: report.warnings,
+  };
 }

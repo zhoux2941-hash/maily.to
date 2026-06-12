@@ -7,15 +7,15 @@ import { useCopyToClipboard } from '~/hooks/use-copy-to-clipboard';
 import { cn } from '~/lib/classname';
 import { isSafari } from '~/lib/detect-browser';
 import { httpPost } from '~/lib/http';
+import type { DependencyReport } from '@maily-to/render';
+import { notifyDependencyWarnings } from '~/lib/dependency-check';
 
 type CopyEmailHtmlProps = {
   previewText?: string;
   editor: Editor | null;
 };
 
-type PreviewEmailResponse = {
-  html: string;
-};
+type PreviewEmailResponse = { html: string } & DependencyReport;
 
 export function CopyEmailHtml(props: CopyEmailHtmlProps) {
   const { previewText = '', editor } = props;
@@ -48,6 +48,7 @@ export function CopyEmailHtml(props: CopyEmailHtmlProps) {
         }
 
         const data = await mutateAsync();
+        notifyDependencyWarnings(data.warnings);
 
         if (isSafari()) {
           toast.custom(

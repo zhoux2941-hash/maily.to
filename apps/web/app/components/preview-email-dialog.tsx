@@ -13,6 +13,8 @@ import { useState } from 'react';
 import { EmailPreviewIFrame } from './email-preview-iframe';
 import { EyeIcon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
+import type { DependencyReport } from '@maily-to/render';
+import { notifyDependencyWarnings } from '~/lib/dependency-check';
 
 type PreviewEmailDialogProps = {
   subject?: string;
@@ -20,9 +22,7 @@ type PreviewEmailDialogProps = {
   editor: Editor | null;
 };
 
-type PreviewEmailResponse = {
-  html: string;
-};
+type PreviewEmailResponse = { html: string } & DependencyReport;
 
 export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
   const { subject = '', previewText = '', editor } = props;
@@ -41,6 +41,7 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
     onSuccess: (data) => {
       setHtml(data?.html);
       setOpen(true);
+      notifyDependencyWarnings(data?.warnings);
     },
     onError: (error) => {
       toast.error(error?.message || 'Failed to preview email');
