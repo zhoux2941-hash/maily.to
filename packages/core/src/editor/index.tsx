@@ -27,7 +27,10 @@ import {
   MailyProvider,
 } from './provider';
 import { cn } from './utils/classname';
-import { replaceDeprecatedNode } from './utils/replace-deprecated';
+import {
+  migrateContentJson,
+  MigrationReport,
+} from './utils/replace-deprecated';
 
 type ParitialMailContextType = Partial<MailyContextType>;
 
@@ -36,6 +39,15 @@ export type EditorProps = {
   contentJson?: JSONContent;
   onUpdate?: (editor: TiptapEditor) => void;
   onCreate?: (editor: TiptapEditor) => void;
+  /**
+   * Called after the import migration completes. Use this to display the
+   * migration report to the user (e.g. a toast or dialog listing all
+   * renamed nodes, converted attributes, discarded nodes, filled defaults).
+   *
+   * The report is only emitted when `contentJson` is provided and changes
+   * are actually detected (`report.hasChanges === true`).
+   */
+  onMigrationReport?: (report: MigrationReport) => void;
   extensions?: AnyExtension[];
   config?: {
     hasMenuBar?: boolean;
@@ -70,6 +82,7 @@ export function Editor(props: EditorProps) {
     extensions,
     contentHtml,
     contentJson,
+    onMigrationReport,
     blocks = DEFAULT_SLASH_COMMANDS,
     editable = true,
     placeholderUrl = DEFAULT_PLACEHOLDER_URL,
@@ -87,7 +100,18 @@ export function Editor(props: EditorProps) {
               content: contentJson,
             } as JSONContent);
 
-      return replaceDeprecatedNode(json);
+      const { migratedJson, report } = migrateContentJson(json);
+
+      // Notify the consumer about the migration results so they can
+      // display the report to the user.
+      if (report.hasChanges && onMigrationReport) {
+        onMigrationReport(report);
+      }
+
+      // The migratedJson is the single source of truth: what the editor
+      // renders, what getJSON() returns on save, and what would be
+      // re-exported are all identical.
+      return migratedJson;
     } else if (contentHtml) {
       return contentHtml;
     } else {
@@ -101,7 +125,7 @@ export function Editor(props: EditorProps) {
         ],
       };
     }
-  }, [contentHtml, contentJson, replaceDeprecatedNode]);
+  }, [contentHtml, contentJson, onMigrationReport]);
 
   const menuContainerRef = useRef(null);
   const editor = useEditor({

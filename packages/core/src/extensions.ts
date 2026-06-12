@@ -19,3 +19,16 @@ export * from './editor/nodes/spacer';
 export * from './editor/nodes/variable/variable';
 export * from './editor/nodes/variable/variable-suggestions';
 export * from './editor/nodes/html/html';
+
+// Migration utilities
+export {
+  migrateContentJson,
+  replaceDeprecatedNode,
+  formatMigrationReport,
+  KNOWN_NODE_TYPES,
+} from './editor/utils/replace-deprecated';
+export type {
+  MigrationReport,
+  MigrationEntry,
+  MigrationEntryType,
+} from './editor/utils/replace-deprecated';
