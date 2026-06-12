@@ -35,6 +35,7 @@ import {
   DEFAULT_LINK_TEXT_COLOR,
 } from '@maily-to/shared';
 import { Preheader } from './preheader';
+import { resolveCompatContent } from './migrate';
 
 interface NodeOptions {
   parent?: JSONContent;
@@ -134,6 +135,20 @@ export interface MailyConfig {
    * ```
    */
   theme?: Partial<ThemeOptions>;
+  /**
+   * Template compatibility mode.
+   *
+   * Controls how legacy (pre-migration) template JSON is handled:
+   * - `true`  — always run the migration pass (safe default for server paths).
+   * - `'auto'` — detect legacy markers and migrate only when needed.
+   * - `false` — skip migration entirely (caller guarantees modern JSON).
+   *
+   * When enabled, a deep-migrated copy is used for rendering; the original
+   * JSON object passed to the constructor is never mutated.
+   *
+   * Default: `'auto'`
+   */
+  compat?: boolean | 'auto';
 }
 
 const CODE_FONT_FAMILY =
@@ -242,6 +257,13 @@ export class Maily {
     theme: DEFAULT_THEME,
   };
 
+  /**
+   * `true` when the constructor received legacy JSON and compat mode
+   * migrated it internally. Exposed so callers (preview, send, export)
+   * can decide whether to persist the migrated form.
+   */
+  private _wasLegacy = false;
+
   private variableFormatter: VariableFormatter = ({ variable, fallback }) => {
     return fallback
       ? `{{${variable},fallback=${fallback}}}`
@@ -257,8 +279,33 @@ export class Maily {
   private meta: MetaDescriptors = DEFAULT_META_TAGS;
   private htmlProps: HtmlProps = DEFAULT_HTML_PROPS;
 
-  constructor(content: JSONContent = { type: 'doc', content: [] }) {
-    this.content = content;
+  constructor(
+    content: JSONContent = { type: 'doc', content: [] },
+    config?: MailyConfig
+  ) {
+    const compat = config?.compat ?? 'auto';
+
+    const resolved = resolveCompatContent(content, compat);
+    this.content = resolved.content;
+    this._wasLegacy = resolved.wasLegacy;
+
+    if (config?.preview !== undefined) {
+      this.config.preview = config.preview;
+    }
+    if (config?.theme) {
+      this.config.theme = deepMerge(
+        DEFAULT_THEME,
+        config.theme
+      ) as ThemeOptions;
+    }
+  }
+
+  /**
+   * Whether the template passed to the constructor was in legacy format
+   * and was internally migrated for rendering.
+   */
+  get wasLegacy(): boolean {
+    return this._wasLegacy;
   }
 
   setPreviewText(preview?: string | JSONContent) {

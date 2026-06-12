@@ -80,6 +80,7 @@ export async function action(args: Route.ActionArgs) {
     pretty: true,
     preview: previewText,
     theme: bodyData.theme,
+    compat: true,
   });
 
   return { html };

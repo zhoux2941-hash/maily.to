@@ -45,6 +45,7 @@ export async function action(args: Route.ActionArgs) {
   const jsonContent = JSON.parse(content);
   const html = await render(jsonContent, {
     preview: previewText,
+    compat: true,
   });
 
   const resend = new Resend(apiKey);
