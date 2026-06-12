@@ -7,10 +7,13 @@ import { useCopyToClipboard } from '~/hooks/use-copy-to-clipboard';
 import { cn } from '~/lib/classname';
 import { isSafari } from '~/lib/detect-browser';
 import { httpPost } from '~/lib/http';
+import { buildTemplateContent } from '~/lib/template-content';
+import type { PayloadSchema } from '@maily-to/shared';
 
 type CopyEmailHtmlProps = {
   previewText?: string;
   editor: Editor | null;
+  payloadSchema?: PayloadSchema;
 };
 
 type PreviewEmailResponse = {
@@ -18,7 +21,7 @@ type PreviewEmailResponse = {
 };
 
 export function CopyEmailHtml(props: CopyEmailHtmlProps) {
-  const { previewText = '', editor } = props;
+  const { previewText = '', editor, payloadSchema } = props;
 
   const [_, copy] = useCopyToClipboard();
   const [isCopied, setIsCopied] = useState(false);
@@ -27,7 +30,7 @@ export function CopyEmailHtml(props: CopyEmailHtmlProps) {
     mutationFn: async () => {
       const json = editor?.getJSON();
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
-        content: JSON.stringify(json),
+        content: buildTemplateContent(json, payloadSchema),
         previewText,
       });
     },
@@ -47,7 +50,15 @@ export function CopyEmailHtml(props: CopyEmailHtmlProps) {
           return;
         }
 
-        const data = await mutateAsync();
+        let data: PreviewEmailResponse;
+        try {
+          data = await mutateAsync();
+        } catch (error) {
+          toast.error(
+            error instanceof Error ? error.message : 'Failed to copy email HTML'
+          );
+          return;
+        }
 
         if (isSafari()) {
           toast.custom(

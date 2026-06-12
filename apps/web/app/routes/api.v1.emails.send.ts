@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Route } from './+types/api.v1.emails.preview';
 import { serializeZodError } from '~/lib/errors';
+import { validateContentOrError } from '~/lib/validate-template.server';
 import { apiConfigCookie } from '~/lib/api-config.server';
 import { json } from '~/lib/response';
 import { render } from '@maily-to/render';
@@ -43,6 +44,12 @@ export async function action(args: Route.ActionArgs) {
 
   const { content, previewText, from, to, replyTo, subject } = bodyData;
   const jsonContent = JSON.parse(content);
+
+  const validationError = validateContentOrError(jsonContent);
+  if (validationError) {
+    return validationError;
+  }
+
   const html = await render(jsonContent, {
     preview: previewText,
   });

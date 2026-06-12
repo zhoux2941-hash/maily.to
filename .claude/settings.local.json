@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm --filter @maily-to/shared test)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm --filter @maily-to/shared build)",
+      "Bash(pnpm --filter @maily-to/render build)",
+      "Bash(pnpm --filter @maily-to/web typecheck)",
+      "Bash(pnpm --filter @maily-to/core build)",
+      "Bash(pnpm test:*)",
+      "Bash(pnpm lint:*)",
+      "Bash(pnpm --filter @maily-to/render lint)",
+      "Bash(pnpm --filter @maily-to/web build)",
+      "Bash(pnpm --filter web typecheck)",
+      "Bash(echo \"EXIT_CODE=$PIPESTATUS[0]\")"
+    ]
+  }
+}

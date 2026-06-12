@@ -12,10 +12,16 @@ import { useNavigate, useRevalidator } from 'react-router';
 import { toast } from 'sonner';
 import { cn } from '~/lib/classname';
 import { FetchError, httpPost } from '~/lib/http';
+import { buildTemplateContent } from '~/lib/template-content';
+import {
+  getPayloadSchemaFromContent,
+  type PayloadSchema,
+} from '@maily-to/shared';
 import type { Database } from '~/types/database';
 import { CopyEmailHtml } from './copy-email-html';
 import { DeleteEmailDialog } from './delete-email-dialog';
 import { EmailEditor } from './email-editor';
+import { PayloadSchemaDialog } from './payload-schema-dialog';
 import { PreviewEmailDialog } from './preview-email-dialog';
 import { PreviewTextInfo } from './preview-text-info';
 import { Input } from './ui/input';
@@ -58,6 +64,23 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
 
+  // The payload schema is embedded in the saved content's root attrs. Lift it
+  // into React state on mount; `undefined` means a legacy template with no
+  // schema (validation is skipped) and is never coerced to an empty object.
+  const [payloadSchema, setPayloadSchema] = useState<PayloadSchema | undefined>(
+    () => {
+      const raw = template?.content;
+      if (typeof raw !== 'string') {
+        return undefined;
+      }
+      try {
+        return getPayloadSchemaFromContent(JSON.parse(raw));
+      } catch {
+        return undefined;
+      }
+    }
+  );
+
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
       mutationFn: (data: UpdateTemplateData) => {
@@ -92,7 +115,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           from,
           to,
           replyTo,
-          content: JSON.stringify(json),
+          content: buildTemplateContent(json, payloadSchema),
         });
       },
     });
@@ -105,12 +128,27 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             apiKey={apiKeyConfig?.apiKey}
             provider={apiKeyConfig?.provider}
           />
+          <PayloadSchemaDialog
+            editor={editor}
+            payloadSchema={payloadSchema}
+            onChange={setPayloadSchema}
+          />
+          {payloadSchema === undefined && (
+            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700">
+              Legacy
+            </span>
+          )}
           <PreviewEmailDialog
             subject={subject}
             previewText={previewText}
             editor={editor}
+            payloadSchema={payloadSchema}
           />
-          <CopyEmailHtml previewText={previewText} editor={editor} />
+          <CopyEmailHtml
+            previewText={previewText}
+            editor={editor}
+            payloadSchema={payloadSchema}
+          />
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
@@ -157,7 +195,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
                 saveTemplate({
                   title: trimmedSubject,
                   previewText: trimmedPreviewText,
-                  content: JSON.stringify(json),
+                  content: buildTemplateContent(json, payloadSchema),
                 }),
                 {
                   loading: 'Saving Template...',
@@ -203,7 +241,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
                   updateTemplate({
                     title: trimmedSubject,
                     previewText: trimmedPreviewText,
-                    content: JSON.stringify(json),
+                    content: buildTemplateContent(json, payloadSchema),
                   }),
                   {
                     loading: 'Updating Template...',

@@ -1,4 +1,5 @@
 import type { ZodError } from 'zod';
+import type { SchemaValidationResult } from '@maily-to/shared';
 import { json } from './response';
 
 export function serializeZodError(error: ZodError) {
@@ -10,6 +11,19 @@ export function serializeZodError(error: ZodError) {
     },
     {
       status: 400,
+    }
+  );
+}
+
+export function serializeSchemaErrors(result: SchemaValidationResult) {
+  return json(
+    {
+      status: 422,
+      message: result.errors.map((e) => e.message).join(', '),
+      errors: result.errors,
+    },
+    {
+      status: 422,
     }
   );
 }
