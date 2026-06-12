@@ -47,6 +47,7 @@ export async function action(args: Route.ActionArgs) {
       title: z.string().trim().min(3),
       previewText: z.string().trim().optional(),
       content: z.string(),
+      profiles: z.any().optional(),
     });
 
     const { data, error } = schema.safeParse(body);
@@ -68,10 +69,15 @@ export async function action(args: Route.ActionArgs) {
       );
     }
 
-    const { title, previewText, content } = data;
+    const { title, previewText, content, profiles } = data;
+    const updateData: Record<string, unknown> = { title, preview_text: previewText, content };
+    if (profiles !== undefined) {
+      updateData.profiles = profiles;
+    }
+
     const { error: updateError } = await supabase
       .from('mails')
-      .update({ title, preview_text: previewText, content })
+      .update(updateData)
       .eq('id', templateId)
       .eq('user_id', user.id)
       .single();

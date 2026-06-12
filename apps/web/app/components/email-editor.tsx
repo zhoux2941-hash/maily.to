@@ -13,11 +13,12 @@ const Editor = lazy(() =>
 type EmailEditorProps = {
   defaultContent: Database['public']['Tables']['mails']['Row']['content'];
   setEditor: (editor: TiptapEditor) => void;
+  onEditorUpdate?: (editor: TiptapEditor) => void;
   autofocus?: FocusPosition;
 };
 
 export function EmailEditor(props: EmailEditorProps) {
-  const { defaultContent, setEditor, autofocus } = props;
+  const { defaultContent, setEditor, onEditorUpdate, autofocus } = props;
 
   const [isLoading, setIsLoading] = useState(true);
 
@@ -47,9 +48,11 @@ export function EmailEditor(props: EmailEditorProps) {
           onCreate={(editor) => {
             setIsLoading(false);
             setEditor(editor);
+            onEditorUpdate?.(editor);
           }}
           onUpdate={(editor) => {
             setEditor(editor);
+            onEditorUpdate?.(editor);
           }}
         />
       </Suspense>

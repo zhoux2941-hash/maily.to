@@ -68,6 +68,7 @@ export async function action(args: Route.ActionArgs) {
     previewText: z.string().optional(),
     content: z.any(),
     theme: DEFAULT_EDITOR_THEME_SCHEMA.optional(),
+    payloadValues: z.record(z.string(), z.any()).optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -75,11 +76,12 @@ export async function action(args: Route.ActionArgs) {
     return serializeZodError(error);
   }
 
-  const { content, previewText } = bodyData;
+  const { content, previewText, payloadValues } = bodyData;
   const html = await render(JSON.parse(content), {
     pretty: true,
     preview: previewText,
     theme: bodyData.theme,
+    payloadValues,
   });
 
   return { html };

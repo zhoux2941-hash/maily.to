@@ -7,7 +7,7 @@ import {
   XIcon,
   AsteriskIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useRevalidator } from 'react-router';
 import { toast } from 'sonner';
 import { cn } from '~/lib/classname';
@@ -25,11 +25,18 @@ import {
   ApiKeyConfigDialog,
   apiKeyQueryOptions,
 } from './api-key-config-dialog';
+import { ProfileManager } from './profile-manager';
+import { extractPayloadSchema } from '~/lib/extract-payload-schema';
+import { validateProfile } from '~/lib/validate-profile';
+import { showValidationToast } from './validation-errors';
+import type { TestProfile, PayloadSchema } from '~/lib/payload-schema';
+import { createEmptyProfile } from '~/lib/payload-schema';
 
 type UpdateTemplateData = {
   title: string;
   previewText: string;
   content: string;
+  profiles: TestProfile[];
 };
 
 type SaveTemplateResponse = {
@@ -57,6 +64,34 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [showReplyTo, setShowReplyTo] = useState(false);
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+
+  // Profile state: load from template or create a default
+  const [profiles, setProfiles] = useState<TestProfile[]>(() => {
+    const stored = template?.profiles;
+    if (stored && Array.isArray(stored) && (stored as unknown[]).length > 0) {
+      return stored as unknown as TestProfile[];
+    }
+    return [createEmptyProfile()];
+  });
+
+  const activeProfile = useMemo(
+    () => profiles.find((p) => p.isActive) || profiles[0] || null,
+    [profiles]
+  );
+
+  // Schema state: extracted from editor content, updated on every edit
+  const [schema, setSchema] = useState<PayloadSchema>(() =>
+    extractPayloadSchema(
+      template?.content
+        ? JSON.parse(template.content as string)
+        : defaultEmailJSON
+    )
+  );
+
+  const handleEditorUpdate = useCallback((ed: Editor) => {
+    setEditor(ed);
+    setSchema(extractPayloadSchema(ed.getJSON()));
+  }, []);
 
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
@@ -86,6 +121,15 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           throw new FetchError(400, 'Editor content is empty');
         }
 
+        // Hard validation: block send if required fields are missing
+        const errors = validateProfile(schema, activeProfile, {
+          requiredOnly: true,
+        });
+        if (errors.some((e) => e.severity === 'error')) {
+          showValidationToast(errors);
+          throw new FetchError(422, 'Missing required variable values');
+        }
+
         return httpPost(`/api/v1/emails/send`, {
           subject,
           previewText,
@@ -93,6 +137,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           to,
           replyTo,
           content: JSON.stringify(json),
+          payloadValues: activeProfile?.payloadValues || {},
         });
       },
     });
@@ -105,12 +150,23 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             apiKey={apiKeyConfig?.apiKey}
             provider={apiKeyConfig?.provider}
           />
+          <ProfileManager
+            profiles={profiles}
+            activeProfile={activeProfile}
+            schema={schema}
+            onProfilesChange={setProfiles}
+          />
           <PreviewEmailDialog
             subject={subject}
             previewText={previewText}
             editor={editor}
+            payloadValues={activeProfile?.payloadValues || {}}
           />
-          <CopyEmailHtml previewText={previewText} editor={editor} />
+          <CopyEmailHtml
+            previewText={previewText}
+            editor={editor}
+            payloadValues={activeProfile?.payloadValues || {}}
+          />
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
@@ -158,6 +214,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
                   title: trimmedSubject,
                   previewText: trimmedPreviewText,
                   content: JSON.stringify(json),
+                  profiles,
                 }),
                 {
                   loading: 'Saving Template...',
@@ -204,6 +261,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
                     title: trimmedSubject,
                     previewText: trimmedPreviewText,
                     content: JSON.stringify(json),
+                    profiles,
                   }),
                   {
                     loading: 'Updating Template...',
@@ -319,6 +377,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
       <EmailEditor
         defaultContent={template?.content || JSON.stringify(defaultEmailJSON)}
         setEditor={setEditor}
+        onEditorUpdate={handleEditorUpdate}
         autofocus={autofocus}
       />
     </>

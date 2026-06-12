@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(if not:*)",
+      "Bash(mkdir -p /c/Users/User/.claude/plans)",
+      "Read(//c/Users/User/.claude/plans//**)",
+      "Bash(python3:*)",
+      "Bash(python:*)",
+      "Bash(npx tsc:*)",
+      "Bash(pnpm --filter @maily-to/render exec tsc --noEmit)",
+      "Bash(ls node_modules/.bin/tsc*)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm build:*)",
+      "Bash(pnpm test:*)"
+    ]
+  }
+}

@@ -55,12 +55,21 @@ export async function action(args: Route.ActionArgs) {
     );
   }
 
+  // Carry profiles with regenerated IDs to avoid collisions
+  const duplicatedProfiles = template.profiles
+    ? (template.profiles as Array<Record<string, unknown>>).map((p) => ({
+        ...p,
+        id: crypto.randomUUID(),
+      }))
+    : null;
+
   const { data: duplicatedTemplate, error: duplicateError } = await supabase
     .from('mails')
     .insert({
       title: `[DUPLICATE] ${template.title}`,
       preview_text: template.preview_text,
       content: template.content,
+      profiles: duplicatedProfiles,
       user_id: user.id,
     })
     .select()

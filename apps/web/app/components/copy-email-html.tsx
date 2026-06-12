@@ -11,6 +11,7 @@ import { httpPost } from '~/lib/http';
 type CopyEmailHtmlProps = {
   previewText?: string;
   editor: Editor | null;
+  payloadValues?: Record<string, unknown>;
 };
 
 type PreviewEmailResponse = {
@@ -18,7 +19,7 @@ type PreviewEmailResponse = {
 };
 
 export function CopyEmailHtml(props: CopyEmailHtmlProps) {
-  const { previewText = '', editor } = props;
+  const { previewText = '', editor, payloadValues } = props;
 
   const [_, copy] = useCopyToClipboard();
   const [isCopied, setIsCopied] = useState(false);
@@ -29,6 +30,7 @@ export function CopyEmailHtml(props: CopyEmailHtmlProps) {
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
         previewText,
+        payloadValues,
       });
     },
   });
