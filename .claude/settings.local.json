@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx vitest:*)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm test:*)",
+      "Bash(pnpm --filter @maily-to/shared build)",
+      "Bash(pnpm --filter @maily-to/render test)",
+      "Bash(pnpm --filter @maily-to/web exec tsc --noEmit --pretty)",
+      "Bash(pnpm --filter @maily-to/render build)",
+      "Bash(find apps/web/app/components -name *.tsx -path */ui/*)"
+    ]
+  }
+}

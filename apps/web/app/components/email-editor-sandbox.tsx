@@ -17,6 +17,7 @@ import { CopyEmailHtml } from './copy-email-html';
 import { DeleteEmailDialog } from './delete-email-dialog';
 import { EmailEditor } from './email-editor';
 import { PreviewEmailDialog } from './preview-email-dialog';
+import { BatchPreviewDialog } from './batch-preview-dialog';
 import { PreviewTextInfo } from './preview-text-info';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
@@ -107,6 +108,10 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           />
           <PreviewEmailDialog
             subject={subject}
+            previewText={previewText}
+            editor={editor}
+          />
+          <BatchPreviewDialog
             previewText={previewText}
             editor={editor}
           />
