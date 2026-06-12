@@ -7,7 +7,7 @@ import {
   XIcon,
   AsteriskIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useRevalidator } from 'react-router';
 import { toast } from 'sonner';
 import { cn } from '~/lib/classname';
@@ -18,6 +18,7 @@ import { DeleteEmailDialog } from './delete-email-dialog';
 import { EmailEditor } from './email-editor';
 import { PreviewEmailDialog } from './preview-email-dialog';
 import { PreviewTextInfo } from './preview-text-info';
+import { QAPanel } from './qa-panel';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import defaultEmailJSON from '~/lib/default-editor-json.json';
@@ -25,6 +26,7 @@ import {
   ApiKeyConfigDialog,
   apiKeyQueryOptions,
 } from './api-key-config-dialog';
+import { QARuleEngine, type QAResult } from '@maily-to/render';
 
 type UpdateTemplateData = {
   title: string;
@@ -57,6 +59,35 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [showReplyTo, setShowReplyTo] = useState(false);
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [qaResult, setQaResult] = useState<QAResult | null>(null);
+
+  const qaEngineRef = useRef(new QARuleEngine());
+  const qaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const runQACheck = useCallback((ed: Editor) => {
+    if (qaTimerRef.current) clearTimeout(qaTimerRef.current);
+    qaTimerRef.current = setTimeout(() => {
+      const json = ed.getJSON();
+      const result = qaEngineRef.current.checkAST(json);
+      setQaResult(result);
+    }, 500);
+  }, []);
+
+  const handleEditorUpdate = useCallback(
+    (ed: Editor) => {
+      setEditor(ed);
+      runQACheck(ed);
+    },
+    [runQACheck]
+  );
+
+  // Run QA check on initial load
+  useEffect(() => {
+    if (editor) {
+      runQACheck(editor);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
@@ -84,6 +115,15 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
         const json = editor?.getJSON();
         if (!json) {
           throw new FetchError(400, 'Editor content is empty');
+        }
+
+        // Client-side QA check before sending
+        const qaCheck = qaEngineRef.current.checkAST(json);
+        if (qaCheck.hasErrors) {
+          throw new FetchError(
+            422,
+            `Fix ${qaCheck.stats.errors} QA error(s) before sending.`
+          );
         }
 
         return httpPost(`/api/v1/emails/send`, {
@@ -318,9 +358,10 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
 
       <EmailEditor
         defaultContent={template?.content || JSON.stringify(defaultEmailJSON)}
-        setEditor={setEditor}
+        setEditor={handleEditorUpdate}
         autofocus={autofocus}
       />
+      <QAPanel result={qaResult} />
     </>
   );
 }

@@ -3,7 +3,7 @@ import type { Route } from './+types/api.v1.emails.preview';
 import { serializeZodError } from '~/lib/errors';
 import { apiConfigCookie } from '~/lib/api-config.server';
 import { json } from '~/lib/response';
-import { render } from '@maily-to/render';
+import { render, QARuleEngine } from '@maily-to/render';
 import { Resend } from 'resend';
 
 export async function action(args: Route.ActionArgs) {
@@ -46,6 +46,20 @@ export async function action(args: Route.ActionArgs) {
   const html = await render(jsonContent, {
     preview: previewText,
   });
+
+  // QA checks — block send on error-severity violations
+  const engine = new QARuleEngine();
+  const qa = await engine.checkFull(jsonContent, { html });
+  if (qa.hasErrors) {
+    return json(
+      {
+        status: 422,
+        message: 'Template has QA violations that must be fixed before sending.',
+        qa,
+      },
+      { status: 422 }
+    );
+  }
 
   const resend = new Resend(apiKey);
 
