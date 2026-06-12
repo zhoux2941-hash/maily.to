@@ -27,7 +27,7 @@ import {
   MailyProvider,
 } from './provider';
 import { cn } from './utils/classname';
-import { replaceDeprecatedNode } from './utils/replace-deprecated';
+import { migrateTemplate } from '@maily-to/shared';
 
 type ParitialMailContextType = Partial<MailyContextType>;
 
@@ -87,7 +87,7 @@ export function Editor(props: EditorProps) {
               content: contentJson,
             } as JSONContent);
 
-      return replaceDeprecatedNode(json);
+      return migrateTemplate(json);
     } else if (contentHtml) {
       return contentHtml;
     } else {
@@ -101,7 +101,7 @@ export function Editor(props: EditorProps) {
         ],
       };
     }
-  }, [contentHtml, contentJson, replaceDeprecatedNode]);
+  }, [contentHtml, contentJson]);
 
   const menuContainerRef = useRef(null);
   const editor = useEditor({

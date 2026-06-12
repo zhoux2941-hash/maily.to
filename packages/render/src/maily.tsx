@@ -33,6 +33,7 @@ import {
   DEFAULT_RENDERER_THEME as DEFAULT_THEME,
   DEFAULT_FONT,
   DEFAULT_LINK_TEXT_COLOR,
+  migrateTemplate,
 } from '@maily-to/shared';
 import { Preheader } from './preheader';
 
@@ -258,7 +259,10 @@ export class Maily {
   private htmlProps: HtmlProps = DEFAULT_HTML_PROPS;
 
   constructor(content: JSONContent = { type: 'doc', content: [] }) {
-    this.content = content;
+    // Run the shared compatibility migration so that rendering a (possibly
+    // legacy) template always uses the same canonical interpretation the editor
+    // uses on load. This is what guarantees render(legacy) === render(migrated).
+    this.content = migrateTemplate(content);
   }
 
   setPreviewText(preview?: string | JSONContent) {

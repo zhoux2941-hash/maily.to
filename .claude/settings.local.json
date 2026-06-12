@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(wc -l packages/render/src/maily.tsx packages/shared/src/*.ts)",
+      "Bash(for p:*)",
+      "Bash(do echo:*)",
+      "Bash(node -e \"const j=require\\(''./packages/$p/package.json''\\); console.log\\(''name:'',j.name\\); console.log\\(''deps:'',JSON.stringify\\(j.dependencies||{},null,0\\)\\); console.log\\(''peer:'',JSON.stringify\\(j.peerDependencies||{},null,0\\)\\); console.log\\(''scripts.test:'',\\(j.scripts||{}\\).test\\)\")",
+      "Bash(done)",
+      "Bash(node -e \"for\\(const p of [''''core'''',''''render'''',''''shared'''']\\){const j=require\\(''''./packages/''''+p+''''/package.json''''\\);console.log\\(p,''''devDeps shared?:'''',!!\\(j.devDependencies&&j.devDependencies[''''@maily-to/shared'''']\\),''''deps shared?:'''',!!\\(j.dependencies&&j.dependencies[''''@maily-to/shared'''']\\)\\);}\")",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm --filter @maily-to/shared build)",
+      "Bash(pnpm --filter @maily-to/core test)",
+      "Bash(pnpm --filter @maily-to/render test)",
+      "Bash(pnpm --filter @maily-to/core build)",
+      "Bash(pnpm --filter @maily-to/render build)"
+    ]
+  }
+}

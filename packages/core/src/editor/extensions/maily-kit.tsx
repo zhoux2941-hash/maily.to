@@ -61,6 +61,17 @@ export const MailyKit = Extension.create<MailyKitOptions>({
     const extensions: AnyExtension[] = [
       Document.extend({
         content: '(block|columns)+',
+        addAttributes() {
+          return {
+            // Template compatibility version marker. Stored in the document JSON
+            // (not the DOM) so it round-trips through load -> getJSON() and lets
+            // us distinguish a migrated template from a legacy one.
+            version: {
+              default: null,
+              rendered: false,
+            },
+          };
+        },
       }),
       StarterKit.configure({
         code: {
