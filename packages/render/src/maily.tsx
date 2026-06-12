@@ -1,4 +1,4 @@
-import { Fragment, type CSSProperties } from 'react';
+import { Fragment, cloneElement, isValidElement, type CSSProperties } from 'react';
 import {
   Text,
   Html,
@@ -85,6 +85,24 @@ const logoSizes: Record<AllowedLogoSizes, string> = {
   lg: '64px',
 };
 
+export type PlainTextMode = 'auto' | 'manual' | 'mixed';
+
+export interface PlainTextStrategy {
+  /**
+   * Controls how the plain-text version of the email is produced.
+   * - `auto` (default): derive plain text from the rendered markup.
+   * - `manual`: use `body` as the entire plain-text output.
+   * - `mixed`: derive from markup but honor per-node `skipInText` / `textOverride`
+   *   attributes.
+   */
+  mode: PlainTextMode;
+  /**
+   * The full plain-text body used when `mode` is `manual`. Supports
+   * `{{variable}}` interpolation.
+   */
+  body?: string;
+}
+
 export interface MailyConfig {
   /**
    * The preview text is the snippet of text that is pulled into the inbox
@@ -134,6 +152,12 @@ export interface MailyConfig {
    * ```
    */
   theme?: Partial<ThemeOptions>;
+
+  /**
+   * The plain-text strategy controls how the plain-text version of the email is
+   * produced. See {@link PlainTextStrategy}.
+   */
+  plainTextStrategy?: PlainTextStrategy;
 }
 
 const CODE_FONT_FAMILY =
@@ -253,6 +277,7 @@ export class Maily {
   private linkValues: LinkValues = new Map();
   private openTrackingPixel: string | undefined;
   private payloadValues: PayloadValues = new Map();
+  private plainTextStrategy: PlainTextStrategy = { mode: 'auto' };
   private marksOrder = ['underline', 'bold', 'italic', 'textStyle', 'link'];
   private meta: MetaDescriptors = DEFAULT_META_TAGS;
   private htmlProps: HtmlProps = DEFAULT_HTML_PROPS;
@@ -338,6 +363,16 @@ export class Maily {
     Object.entries(values).forEach(([key, value]) => {
       this.setPayloadValue(key, value);
     });
+  }
+
+  /**
+   * `setPlainTextStrategy` controls how the plain-text output is produced by
+   * {@link renderEmail}. See {@link PlainTextStrategy}.
+   */
+  setPlainTextStrategy(strategy?: PlainTextStrategy) {
+    if (strategy) {
+      this.plainTextStrategy = strategy;
+    }
   }
 
   /**
@@ -440,6 +475,30 @@ export class Maily {
     const markup = this.markup();
 
     return reactEmailRenderAsync(markup, options);
+  }
+
+  /**
+   * `renderEmail` renders both the HTML and the plain-text version of the email
+   * from a single markup pass, so the two can never diverge (same payload,
+   * variables, `showIf` and `repeat` expansion). The plain-text output honors the
+   * configured {@link PlainTextStrategy}.
+   */
+  async renderEmail(
+    options: RenderOptions = DEFAULT_RENDER_OPTIONS
+  ): Promise<{ html: string; text: string }> {
+    const tree = this.markup();
+
+    const html = await reactEmailRenderAsync(tree, {
+      ...options,
+      plainText: false,
+    });
+
+    const text =
+      this.plainTextStrategy.mode === 'manual'
+        ? this.interpolateText(this.plainTextStrategy.body ?? '')
+        : await reactEmailRenderAsync(tree, { ...options, plainText: true });
+
+    return { html, text };
   }
 
   /**
@@ -618,10 +677,66 @@ export class Maily {
 
     if (type in this) {
       // @ts-expect-error - `this` is not assignable to type 'never'
-      return this[type]?.(node, options) as JSX.Element;
+      const component = this[type]?.(node, options) as JSX.Element | null;
+      return this.applyTextStrategy(component, node, options);
     }
 
     throw new Error(`Node type "${type}" is not supported.`);
+  }
+
+  /**
+   * `applyTextStrategy` honors per-node `skipInText` / `textOverride` attrs when
+   * the plain-text strategy is `mixed`. The visual node always stays in the HTML
+   * output; only the plain-text output is affected:
+   * - `skipInText`: marks the node with `data-skip-in-text` so html-to-text drops
+   *   it from the text (the same mechanism react-email uses for `<Preview>`).
+   * - `textOverride`: drops the node's derived text and injects a hidden
+   *   (`display:none`) sibling that stays in the text (html-to-text ignores CSS).
+   */
+  private applyTextStrategy(
+    component: JSX.Element | null,
+    node: JSONContent,
+    options?: NodeOptions
+  ): JSX.Element | null {
+    if (this.plainTextStrategy.mode !== 'mixed') {
+      return component;
+    }
+
+    // Empty / hidden nodes (e.g. gated by `showIfKey`) render as a Fragment;
+    // leave them untouched so they stay absent from both HTML and text.
+    if (
+      !component ||
+      !isValidElement(component) ||
+      component.type === Fragment
+    ) {
+      return component;
+    }
+
+    const skipInText = node?.attrs?.skipInText === true;
+    const textOverride = node?.attrs?.textOverride;
+    const hasOverride =
+      typeof textOverride === 'string' && textOverride.length > 0;
+
+    if (!skipInText && !hasOverride) {
+      return component;
+    }
+
+    // Keep the visual node in the HTML but drop its derived text.
+    const skipped = cloneElement(component as JSX.Element, {
+      'data-skip-in-text': 'true',
+    });
+
+    if (!hasOverride) {
+      return skipped;
+    }
+
+    const overrideText = this.interpolateText(textOverride, options);
+    return (
+      <>
+        {skipped}
+        <div style={{ display: 'none' }}>{overrideText}</div>
+      </>
+    );
   }
 
   // `renderMark` will call the method of the corresponding mark type
@@ -893,6 +1008,34 @@ export class Maily {
     }
 
     return formattedVariable;
+  }
+
+  /**
+   * `interpolateText` replaces `{{variable}}` and `{{variable,fallback=...}}`
+   * tokens in a raw string using the same resolution as
+   * {@link getVariableValue}. Used for `manual` bodies and per-node
+   * `textOverride` values. When variable values are not being replaced, tokens
+   * are left intact.
+   */
+  interpolateText(input: string, options?: NodeOptions): string {
+    if (!input) {
+      return '';
+    }
+
+    return input.replace(/\{\{([^{}]+)\}\}/g, (match, token) => {
+      const [rawVariable, ...rest] = String(token).split(',');
+      const variable = rawVariable.trim();
+      if (!variable) {
+        return match;
+      }
+
+      const fallbackPart = rest.join(',').trim();
+      const fallback = fallbackPart.startsWith('fallback=')
+        ? fallbackPart.slice('fallback='.length)
+        : undefined;
+
+      return this.getVariableValue(variable, fallback, options);
+    });
   }
 
   private horizontalRule(_: JSONContent, __?: NodeOptions): JSX.Element {

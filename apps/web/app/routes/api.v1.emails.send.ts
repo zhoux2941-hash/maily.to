@@ -3,7 +3,7 @@ import type { Route } from './+types/api.v1.emails.preview';
 import { serializeZodError } from '~/lib/errors';
 import { apiConfigCookie } from '~/lib/api-config.server';
 import { json } from '~/lib/response';
-import { render } from '@maily-to/render';
+import { renderEmail } from '@maily-to/render';
 import { Resend } from 'resend';
 
 export async function action(args: Route.ActionArgs) {
@@ -20,6 +20,12 @@ export async function action(args: Route.ActionArgs) {
     replyTo: z.string(),
     to: z.string().min(1, 'Please provide a valid email'),
     content: z.string().min(1, 'Please provide a content'),
+    plainTextStrategy: z
+      .object({
+        mode: z.enum(['auto', 'manual', 'mixed']),
+        body: z.string().optional(),
+      })
+      .optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -41,10 +47,12 @@ export async function action(args: Route.ActionArgs) {
     );
   }
 
-  const { content, previewText, from, to, replyTo, subject } = bodyData;
+  const { content, previewText, from, to, replyTo, subject, plainTextStrategy } =
+    bodyData;
   const jsonContent = JSON.parse(content);
-  const html = await render(jsonContent, {
+  const { html, text } = await renderEmail(jsonContent, {
     preview: previewText,
+    plainTextStrategy,
   });
 
   const resend = new Resend(apiKey);
@@ -58,6 +66,7 @@ export async function action(args: Route.ActionArgs) {
     replyTo,
     subject,
     html,
+    text,
   });
 
   if (sendError) {

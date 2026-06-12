@@ -13,22 +13,28 @@ import { useState } from 'react';
 import { EmailPreviewIFrame } from './email-preview-iframe';
 import { EyeIcon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
+import type { PlainTextStrategy } from '@maily-to/render';
+import { cn } from '~/lib/classname';
 
 type PreviewEmailDialogProps = {
   subject?: string;
   previewText?: string;
+  plainTextStrategy?: PlainTextStrategy;
   editor: Editor | null;
 };
 
 type PreviewEmailResponse = {
   html: string;
+  text: string;
 };
 
 export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
-  const { subject = '', previewText = '', editor } = props;
+  const { subject = '', previewText = '', plainTextStrategy, editor } = props;
 
   const [open, setOpen] = useState(false);
   const [html, setHtml] = useState('');
+  const [text, setText] = useState('');
+  const [view, setView] = useState<'html' | 'text'>('html');
 
   const { mutate, isPending } = useMutation({
     mutationFn: async () => {
@@ -36,10 +42,12 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
         previewText,
+        plainTextStrategy,
       });
     },
     onSuccess: (data) => {
       setHtml(data?.html);
+      setText(data?.text);
       setOpen(true);
     },
     onError: (error) => {
@@ -61,6 +69,8 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
           }
 
           setHtml('');
+          setText('');
+          setView('html');
           mutate();
         }}
         disabled={isPending}
@@ -96,12 +106,36 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
             </div>
           </div>
 
+          <div className="flex items-center gap-1 self-start rounded-lg border border-gray-200 bg-white p-1">
+            {(['html', 'text'] as const).map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setView(item)}
+                className={cn(
+                  'rounded-md px-3 py-1 text-sm capitalize',
+                  view === item
+                    ? 'bg-black text-white'
+                    : 'text-gray-600 hover:bg-gray-100'
+                )}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+
           <div className="shadow-xs flex min-h-[75vh] w-full grow overflow-hidden rounded-xl border border-gray-200 bg-white">
-            <EmailPreviewIFrame
-              wrapperClassName="w-full"
-              className="h-full w-full grow"
-              innerHTML={html}
-            />
+            {view === 'html' ? (
+              <EmailPreviewIFrame
+                wrapperClassName="w-full"
+                className="h-full w-full grow"
+                innerHTML={html}
+              />
+            ) : (
+              <pre className="h-full w-full grow overflow-auto whitespace-pre-wrap break-words p-4 text-sm text-gray-800">
+                {text}
+              </pre>
+            )}
           </div>
         </DialogContent>
       )}

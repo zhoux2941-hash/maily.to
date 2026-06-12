@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm install:*)",
+      "Bash(pnpm --filter @maily-to/render exec vitest run src/render.test.ts)",
+      "Bash(pnpm --filter @maily-to/shared build)",
+      "Bash(pnpm --filter @maily-to/render build)",
+      "Bash(pnpm --filter @maily-to/web typecheck)",
+      "Bash(pnpm --filter @maily-to/core build)"
+    ]
+  }
+}

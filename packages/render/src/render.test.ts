@@ -1,4 +1,4 @@
-import { Maily, render } from './index';
+import { Maily, render, renderEmail } from './index';
 import { Preheader } from './preheader';
 
 describe('render', () => {
@@ -553,6 +553,209 @@ describe('render', () => {
       const result = preheader.render(complexPreheaderContent);
 
       expect(result).toBe('Order #ORD-789 for Alice Smith');
+    });
+  });
+
+  describe('plain-text strategy', () => {
+    // Tests "skipInText" and "textOverride" below double as the assumption
+    // check for the engine: they verify (a) cloneElement adding
+    // `data-skip-in-text` drops a node from the text output, and (b) a
+    // `display:none` sibling survives in the text output because html-to-text
+    // does not evaluate CSS.
+
+    it('mixed: skipInText drops node from text but keeps it in html', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: 'Visible everywhere' }],
+          },
+          {
+            type: 'paragraph',
+            attrs: { skipInText: true },
+            content: [{ type: 'text', text: 'Html only secret' }],
+          },
+        ],
+      };
+
+      const maily = new Maily(content);
+      maily.setPlainTextStrategy({ mode: 'mixed' });
+      const { html, text } = await maily.renderEmail();
+
+      expect(html).toContain('Html only secret');
+      expect(html).toContain('data-skip-in-text="true"');
+      expect(text).toContain('Visible everywhere');
+      expect(text).not.toContain('Html only secret');
+    });
+
+    it('mixed: textOverride replaces derived text but keeps original in html', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { textOverride: 'OVERRIDE TEXT' },
+            content: [{ type: 'text', text: 'Original paragraph' }],
+          },
+        ],
+      };
+
+      const maily = new Maily(content);
+      maily.setPlainTextStrategy({ mode: 'mixed' });
+      const { html, text } = await maily.renderEmail();
+
+      expect(text).toContain('OVERRIDE TEXT');
+      expect(text).not.toContain('Original paragraph');
+      expect(html).toContain('Original paragraph');
+      expect(html).toContain('display:none');
+    });
+
+    it('mixed: textOverride inside repeat resolves per-item payload', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'repeat',
+            attrs: { each: 'items' },
+            content: [
+              {
+                type: 'paragraph',
+                attrs: { textOverride: '{{label}}' },
+                content: [{ type: 'text', text: 'row' }],
+              },
+            ],
+          },
+        ],
+      };
+
+      const maily = new Maily(content);
+      maily.setPlainTextStrategy({ mode: 'mixed' });
+      maily.setPayloadValue('items', [{ label: 'Alpha' }, { label: 'Beta' }]);
+      const { text } = await maily.renderEmail();
+
+      expect(text).toContain('Alpha');
+      expect(text).toContain('Beta');
+      expect(text).not.toContain('row');
+    });
+
+    it('mixed: respects showIf — hidden node absent from html and text', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { showIfKey: 'flag', skipInText: true },
+            content: [{ type: 'text', text: 'Conditional' }],
+          },
+        ],
+      };
+
+      const hidden = new Maily(content);
+      hidden.setPlainTextStrategy({ mode: 'mixed' });
+      const hiddenOut = await hidden.renderEmail();
+      expect(hiddenOut.html).not.toContain('Conditional');
+      expect(hiddenOut.text).not.toContain('Conditional');
+
+      const shown = new Maily(content);
+      shown.setPlainTextStrategy({ mode: 'mixed' });
+      shown.setPayloadValue('flag', true);
+      const shownOut = await shown.renderEmail();
+      expect(shownOut.html).toContain('Conditional');
+      expect(shownOut.html).toContain('data-skip-in-text="true"');
+      expect(shownOut.text).not.toContain('Conditional');
+    });
+
+    it('manual: text is the interpolated body; html still renders nodes', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: 'Body content' }],
+          },
+        ],
+      };
+
+      const maily = new Maily(content);
+      maily.setPlainTextStrategy({ mode: 'manual', body: 'Hello {{name}}' });
+      maily.setVariableValue('name', 'John');
+      const { html, text } = await maily.renderEmail();
+
+      expect(text).toBe('Hello John');
+      expect(html).toContain('Body content');
+    });
+
+    it('auto: renderEmail matches legacy render output (html and text)', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'heading',
+            attrs: { level: 1 },
+            content: [{ type: 'text', text: 'Title' }],
+          },
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: 'Some body text.' }],
+          },
+        ],
+      };
+
+      const legacyHtml = await render(content);
+      const legacyText = await render(content, { plainText: true });
+      const { html, text } = await renderEmail(content);
+
+      expect(html).toBe(legacyHtml);
+      expect(text).toBe(legacyText);
+    });
+
+    it('renderEmail keeps html and text in sync for repeat expansion', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'repeat',
+            attrs: { each: 'rows' },
+            content: [
+              {
+                type: 'paragraph',
+                content: [{ type: 'text', text: 'ITEMMARK' }],
+              },
+            ],
+          },
+        ],
+      };
+
+      const maily = new Maily(content);
+      maily.setPayloadValue('rows', [{}, {}, {}]);
+      const { html, text } = await maily.renderEmail();
+
+      const htmlCount = (html.match(/ITEMMARK/g) || []).length;
+      const textCount = (text.match(/ITEMMARK/g) || []).length;
+      expect(htmlCount).toBe(3);
+      expect(textCount).toBe(3);
+    });
+
+    it('renderEmail: preview text excluded from text but kept (skipped) in html', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: 'Visible body' }],
+          },
+        ],
+      };
+
+      const { html, text } = await renderEmail(content, {
+        preview: 'Hidden preview line',
+      });
+
+      expect(html).toContain('Hidden preview line');
+      expect(html).toContain('data-skip-in-text="true"');
+      expect(text).not.toContain('Hidden preview line');
+      expect(text).toContain('Visible body');
     });
   });
 });

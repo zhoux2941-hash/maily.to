@@ -12,6 +12,7 @@ import { useNavigate, useRevalidator } from 'react-router';
 import { toast } from 'sonner';
 import { cn } from '~/lib/classname';
 import { FetchError, httpPost } from '~/lib/http';
+import type { PlainTextMode, PlainTextStrategy } from '@maily-to/render';
 import type { Database } from '~/types/database';
 import { CopyEmailHtml } from './copy-email-html';
 import { DeleteEmailDialog } from './delete-email-dialog';
@@ -30,6 +31,7 @@ type UpdateTemplateData = {
   title: string;
   previewText: string;
   content: string;
+  plainTextStrategy?: PlainTextStrategy;
 };
 
 type SaveTemplateResponse = {
@@ -57,6 +59,18 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [showReplyTo, setShowReplyTo] = useState(false);
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+
+  const savedStrategy = (template?.plain_text ?? null) as unknown as
+    | { mode?: PlainTextMode; body?: string }
+    | null;
+  const [plainTextMode, setPlainTextMode] = useState<PlainTextMode>(
+    savedStrategy?.mode ?? 'auto'
+  );
+  const [plainTextBody, setPlainTextBody] = useState(savedStrategy?.body ?? '');
+  const plainTextStrategy: PlainTextStrategy = {
+    mode: plainTextMode,
+    body: plainTextBody,
+  };
 
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
@@ -93,6 +107,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           to,
           replyTo,
           content: JSON.stringify(json),
+          plainTextStrategy,
         });
       },
     });
@@ -108,9 +123,14 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           <PreviewEmailDialog
             subject={subject}
             previewText={previewText}
+            plainTextStrategy={plainTextStrategy}
             editor={editor}
           />
-          <CopyEmailHtml previewText={previewText} editor={editor} />
+          <CopyEmailHtml
+            previewText={previewText}
+            plainTextStrategy={plainTextStrategy}
+            editor={editor}
+          />
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
@@ -158,6 +178,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
                   title: trimmedSubject,
                   previewText: trimmedPreviewText,
                   content: JSON.stringify(json),
+                  plainTextStrategy,
                 }),
                 {
                   loading: 'Saving Template...',
@@ -204,6 +225,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
                     title: trimmedSubject,
                     previewText: trimmedPreviewText,
                     content: JSON.stringify(json),
+                    plainTextStrategy,
                   }),
                   {
                     loading: 'Updating Template...',
@@ -313,6 +335,34 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           <span className="absolute right-0 top-0 flex h-full items-center">
             <PreviewTextInfo />
           </span>
+        </div>
+
+        <div className="my-6 flex flex-col gap-2">
+          <Label className="flex items-center font-normal">
+            <span className="w-20 shrink-0 font-normal text-gray-600">
+              Plain Text
+            </span>
+            <select
+              className="h-auto rounded-md border border-gray-300 px-2 py-1.5 text-sm focus-visible:border-gray-400 focus-visible:outline-none"
+              value={plainTextMode}
+              onChange={(event) =>
+                setPlainTextMode(event.target.value as PlainTextMode)
+              }
+            >
+              <option value="auto">Auto-generate</option>
+              <option value="mixed">Mixed (skip / override nodes)</option>
+              <option value="manual">Manual (custom text)</option>
+            </select>
+          </Label>
+
+          {plainTextMode === 'manual' && (
+            <textarea
+              className="min-h-[120px] w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus-visible:border-gray-400 focus-visible:outline-none"
+              placeholder="Plain-text version of your email. Use {{variable}} for variables."
+              value={plainTextBody}
+              onChange={(event) => setPlainTextBody(event.target.value)}
+            />
+          )}
         </div>
       </div>
 

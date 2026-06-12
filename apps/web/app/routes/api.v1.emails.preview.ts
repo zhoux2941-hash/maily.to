@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Route } from './+types/api.v1.emails.preview';
-import { render } from '@maily-to/render';
+import { renderEmail } from '@maily-to/render';
 import { serializeZodError } from '~/lib/errors';
 import { allowedFallbackFonts, allowedFontFormats } from '@maily-to/shared';
 
@@ -68,6 +68,12 @@ export async function action(args: Route.ActionArgs) {
     previewText: z.string().optional(),
     content: z.any(),
     theme: DEFAULT_EDITOR_THEME_SCHEMA.optional(),
+    plainTextStrategy: z
+      .object({
+        mode: z.enum(['auto', 'manual', 'mixed']),
+        body: z.string().optional(),
+      })
+      .optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -75,12 +81,13 @@ export async function action(args: Route.ActionArgs) {
     return serializeZodError(error);
   }
 
-  const { content, previewText } = bodyData;
-  const html = await render(JSON.parse(content), {
+  const { content, previewText, plainTextStrategy } = bodyData;
+  const { html, text } = await renderEmail(JSON.parse(content), {
     pretty: true,
     preview: previewText,
     theme: bodyData.theme,
+    plainTextStrategy,
   });
 
-  return { html };
+  return { html, text };
 }
