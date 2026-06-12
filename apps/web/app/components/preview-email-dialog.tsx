@@ -9,6 +9,7 @@ import {
 } from './ui/dialog';
 import { httpPost } from '~/lib/http';
 import type { Editor } from '@tiptap/core';
+import type { RendererThemeOptions } from '@maily-to/shared';
 import { useState } from 'react';
 import { EmailPreviewIFrame } from './email-preview-iframe';
 import { EyeIcon, Loader2Icon } from 'lucide-react';
@@ -18,6 +19,9 @@ type PreviewEmailDialogProps = {
   subject?: string;
   previewText?: string;
   editor: Editor | null;
+  // Active locale's resolved theme; forwarded so the preview matches the
+  // locale the user is editing (never the default variant's theme).
+  theme?: RendererThemeOptions;
 };
 
 type PreviewEmailResponse = {
@@ -25,7 +29,7 @@ type PreviewEmailResponse = {
 };
 
 export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
-  const { subject = '', previewText = '', editor } = props;
+  const { subject = '', previewText = '', editor, theme } = props;
 
   const [open, setOpen] = useState(false);
   const [html, setHtml] = useState('');
@@ -36,6 +40,7 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
         previewText,
+        theme,
       });
     },
     onSuccess: (data) => {

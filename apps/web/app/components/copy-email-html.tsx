@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import type { Editor } from '@tiptap/core';
+import type { RendererThemeOptions } from '@maily-to/shared';
 import { ClipboardCheckIcon, ClipboardIcon, Loader2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -11,6 +12,9 @@ import { httpPost } from '~/lib/http';
 type CopyEmailHtmlProps = {
   previewText?: string;
   editor: Editor | null;
+  // Active locale's resolved theme; forwarded so the copied HTML matches the
+  // locale the user is editing (never the default variant's theme).
+  theme?: RendererThemeOptions;
 };
 
 type PreviewEmailResponse = {
@@ -18,7 +22,7 @@ type PreviewEmailResponse = {
 };
 
 export function CopyEmailHtml(props: CopyEmailHtmlProps) {
-  const { previewText = '', editor } = props;
+  const { previewText = '', editor, theme } = props;
 
   const [_, copy] = useCopyToClipboard();
   const [isCopied, setIsCopied] = useState(false);
@@ -29,6 +33,7 @@ export function CopyEmailHtml(props: CopyEmailHtmlProps) {
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
         previewText,
+        theme,
       });
     },
   });

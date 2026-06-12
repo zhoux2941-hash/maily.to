@@ -5,6 +5,7 @@ import { apiConfigCookie } from '~/lib/api-config.server';
 import { json } from '~/lib/response';
 import { render } from '@maily-to/render';
 import { Resend } from 'resend';
+import { DEFAULT_EDITOR_THEME_SCHEMA } from './api.v1.emails.preview';
 
 export async function action(args: Route.ActionArgs) {
   const { request } = args;
@@ -20,6 +21,9 @@ export async function action(args: Route.ActionArgs) {
     replyTo: z.string(),
     to: z.string().min(1, 'Please provide a valid email'),
     content: z.string().min(1, 'Please provide a content'),
+    // Active locale's resolved theme + plain-text policy (from resolveLocale).
+    theme: DEFAULT_EDITOR_THEME_SCHEMA.optional(),
+    plainText: z.object({ mode: z.enum(['off', 'auto']) }).optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -41,11 +45,24 @@ export async function action(args: Route.ActionArgs) {
     );
   }
 
-  const { content, previewText, from, to, replyTo, subject } = bodyData;
+  const { content, previewText, from, to, replyTo, subject, theme, plainText } =
+    bodyData;
   const jsonContent = JSON.parse(content);
   const html = await render(jsonContent, {
     preview: previewText,
+    theme,
   });
+
+  // Derive a text/plain part from the same content when the locale's resolved
+  // plain-text policy asks for it, so the locale's policy is honored on send.
+  let text: string | undefined;
+  if (plainText?.mode === 'auto') {
+    text = await render(jsonContent, {
+      preview: previewText,
+      theme,
+      plainText: true,
+    });
+  }
 
   const resend = new Resend(apiKey);
 
@@ -58,6 +75,7 @@ export async function action(args: Route.ActionArgs) {
     replyTo,
     subject,
     html,
+    ...(text ? { text } : {}),
   });
 
   if (sendError) {

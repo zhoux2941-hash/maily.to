@@ -55,6 +55,39 @@ export const DEFAULT_EDITOR_THEME_SCHEMA = z.object({
       }),
     })
     .nullable(),
+  // Renderer-only theme axes (colors + font sizes). Included so a fully
+  // resolved locale theme passes through to preview/send without being
+  // silently stripped by zod's default object behavior.
+  colors: z
+    .object({
+      heading: z.string(),
+      paragraph: z.string(),
+      horizontal: z.string(),
+      footer: z.string(),
+      blockquoteBorder: z.string(),
+      codeBackground: z.string(),
+      codeText: z.string(),
+      linkCardTitle: z.string(),
+      linkCardDescription: z.string(),
+      linkCardBadgeText: z.string(),
+      linkCardBadgeBackground: z.string(),
+      linkCardSubTitle: z.string(),
+    })
+    .partial()
+    .optional(),
+  fontSize: z
+    .object({
+      paragraph: z
+        .object({ size: z.string(), lineHeight: z.string() })
+        .partial()
+        .optional(),
+      footer: z
+        .object({ size: z.string(), lineHeight: z.string() })
+        .partial()
+        .optional(),
+    })
+    .partial()
+    .optional(),
 });
 
 export async function action(args: Route.ActionArgs) {
