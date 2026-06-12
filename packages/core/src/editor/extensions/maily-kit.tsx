@@ -13,6 +13,7 @@ import Dropcursor from '@tiptap/extension-dropcursor';
 
 import { Color } from './color';
 import { HorizontalRule } from './horizontal-rule';
+import { NodeIdentity } from './node-identity';
 import { Footer } from '../nodes/footer';
 import { Spacer } from '../nodes/spacer';
 import { LinkCardExtension, LinkCardOptions } from './link-card';
@@ -59,6 +60,9 @@ export const MailyKit = Extension.create<MailyKitOptions>({
 
   addExtensions() {
     const extensions: AnyExtension[] = [
+      // Register early so the global `mailyId` attribute applies to every
+      // locatable node type added below.
+      NodeIdentity,
       Document.extend({
         content: '(block|columns)+',
       }),

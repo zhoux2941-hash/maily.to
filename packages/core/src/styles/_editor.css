@@ -193,6 +193,28 @@
   background: rgba(35, 131, 226, 0.14);
 }
 
+/* Transient pulse when a node is located from an error issue. Driven by the
+   LocateHighlightPlugin decoration; clears after ~1.5s. */
+.mly-locate-highlight {
+  border-radius: 6px;
+  animation: mly-locate-pulse 1.5s ease-out forwards;
+}
+
+@keyframes mly-locate-pulse {
+  0% {
+    box-shadow:
+      0 0 0 2px rgba(35, 131, 226, 0.9),
+      0 0 0 6px rgba(35, 131, 226, 0.3);
+    background-color: rgba(35, 131, 226, 0.16);
+  }
+  100% {
+    box-shadow:
+      0 0 0 2px rgba(35, 131, 226, 0),
+      0 0 0 6px rgba(35, 131, 226, 0);
+    background-color: rgba(35, 131, 226, 0);
+  }
+}
+
 #mly-editor .ProseMirror {
   position: relative;
   word-wrap: break-word;

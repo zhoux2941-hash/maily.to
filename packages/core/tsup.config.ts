@@ -5,6 +5,11 @@ const packageOptions: Options = {
   sourcemap: true,
   treeshake: false,
   dts: true,
+  // `@maily-to/shared` is an internal workspace package with no third-party
+  // runtime deps. Bundle it into core's output so the consuming app's *client*
+  // bundle never has to resolve a bare `@maily-to/shared` specifier from inside
+  // `core/dist` (where it isn't linked) — see the error-location protocol.
+  noExternal: ['@maily-to/shared'],
   format: ['esm', 'cjs'],
   outExtension: ({ format }) => {
     return {

@@ -6,6 +6,7 @@ import {
   Editor as TiptapEditor,
 } from '@tiptap/core';
 import { EditorContent, JSONContent, useEditor } from '@tiptap/react';
+import { ensureNodeIds } from '@maily-to/shared';
 
 import { useMemo, useRef } from 'react';
 import { ColumnsBubbleMenu } from './components/column-menu/columns-bubble-menu';
@@ -87,7 +88,9 @@ export function Editor(props: EditorProps) {
               content: contentJson,
             } as JSONContent);
 
-      return replaceDeprecatedNode(json);
+      // Back-fill stable ids on older templates so they persist on next save
+      // and so issues can be located by id rather than only by path.
+      return ensureNodeIds(replaceDeprecatedNode(json));
     } else if (contentHtml) {
       return contentHtml;
     } else {

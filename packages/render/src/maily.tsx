@@ -28,13 +28,21 @@ import juice from 'juice';
 import type {
   FontProps,
   RendererThemeOptions as ThemeOptions,
+  MailyIssue,
+  MailyIssueKind,
+  MailyIssueSeverity,
+  MailyNodeLocation,
+  MailyValidationResult,
 } from '@maily-to/shared';
 import {
   DEFAULT_RENDERER_THEME as DEFAULT_THEME,
   DEFAULT_FONT,
   DEFAULT_LINK_TEXT_COLOR,
+  MAILY_ID_ATTR,
+  buildBreadcrumb,
 } from '@maily-to/shared';
 import { Preheader } from './preheader';
+import { MailyValidationError } from './errors';
 
 interface NodeOptions {
   parent?: JSONContent;
@@ -42,6 +50,23 @@ interface NodeOptions {
   next?: JSONContent;
 
   payloadValue?: PayloadValue;
+
+  /**
+   * Positional path (child indices from the document root) of the node being
+   * rendered. Used to locate the node in the editor when it has no id.
+   */
+  path?: number[];
+  /**
+   * The chain of ancestor nodes (outermost first), used to build a
+   * human-readable breadcrumb for located issues.
+   */
+  ancestors?: { type?: string; attrs?: Record<string, any> }[];
+  /**
+   * When rendering inside a `repeat`, the index of the current iteration.
+   * Surfaced in issue `meta` (never in `path`, since every iteration maps back
+   * to the same source node).
+   */
+  itemIndex?: number;
 }
 
 export interface MarkType {
@@ -257,6 +282,11 @@ export class Maily {
   private meta: MetaDescriptors = DEFAULT_META_TAGS;
   private htmlProps: HtmlProps = DEFAULT_HTML_PROPS;
 
+  // When `true`, located issues are collected instead of thrown. Toggled by
+  // `validate()` so a single render walk can power both rendering and validation.
+  private collectIssues = false;
+  private issues: MailyIssue[] = [];
+
   constructor(content: JSONContent = { type: 'doc', content: [] }) {
     this.content = content;
   }
@@ -434,6 +464,170 @@ export class Maily {
     }
   }
 
+  /**
+   * Build a {@link MailyNodeLocation} for a node from the current walk context.
+   * Prefers the stable `mailyId`; always includes the positional `path` and a
+   * breadcrumb so id-less (old) templates remain locatable.
+   */
+  private locate(node: JSONContent, options?: NodeOptions): MailyNodeLocation {
+    const ancestors = options?.ancestors || [];
+    return {
+      nodeId: node?.attrs?.[MAILY_ID_ATTR],
+      path: options?.path ?? [],
+      breadcrumb: buildBreadcrumb(ancestors, {
+        type: node?.type,
+        attrs: node?.attrs,
+      }),
+      nodeType: node?.type || 'unknown',
+    };
+  }
+
+  /**
+   * In collect mode, accumulate the issue. Otherwise (normal render) throw on
+   * errors as a safety net and ignore warnings (they must not break a render).
+   */
+  private reportIssue(issue: MailyIssue): void {
+    if (this.collectIssues) {
+      this.issues.push(issue);
+      return;
+    }
+
+    if (issue.severity === 'error') {
+      throw new MailyValidationError(issue);
+    }
+  }
+
+  private addIssue(
+    node: JSONContent,
+    options: NodeOptions | undefined,
+    kind: MailyIssueKind,
+    severity: MailyIssueSeverity,
+    message: string,
+    meta?: Record<string, any>
+  ): void {
+    const location = this.locate(node, options);
+    const itemIndex = options?.itemIndex;
+    this.reportIssue({
+      kind,
+      severity,
+      message,
+      location,
+      meta: itemIndex !== undefined ? { ...meta, itemIndex } : meta,
+    });
+  }
+
+  // Report a missing URL variable (e.g. an unresolved `unsubscribe_url`) when
+  // real values are being substituted.
+  private reportMissingLinkVariable(
+    node: JSONContent,
+    rawUrl: string,
+    options?: NodeOptions
+  ): void {
+    if (!this.shouldReplaceVariableValues) {
+      return;
+    }
+
+    const key = this.removeLinkProtocol(rawUrl || '');
+    const { payloadValue } = options || {};
+    const lookup =
+      (typeof payloadValue === 'object' ? payloadValue?.[key] : payloadValue) ??
+      this.variableValues.get(key);
+
+    if (lookup === undefined) {
+      this.addIssue(
+        node,
+        options,
+        'missing-link-variable',
+        'error',
+        `Missing URL value for variable "${key}".`,
+        { variable: key }
+      );
+    }
+  }
+
+  // Report an empty or malformed (non-variable) link URL as a warning.
+  private reportInvalidLink(
+    node: JSONContent,
+    url: string | undefined,
+    options?: NodeOptions
+  ): void {
+    const href = url || '';
+    if (!href) {
+      this.addIssue(node, options, 'invalid-link', 'warning', 'Link has no URL.');
+      return;
+    }
+
+    if (
+      href.startsWith('#') ||
+      href.startsWith('mailto:') ||
+      href.startsWith('tel:')
+    ) {
+      return;
+    }
+
+    if (!this.isValidUrl(href)) {
+      this.addIssue(
+        node,
+        options,
+        'invalid-link',
+        'warning',
+        `Link URL "${href}" is not valid.`,
+        { url: href }
+      );
+    }
+  }
+
+  private dedupeIssues(issues: MailyIssue[]): MailyIssue[] {
+    const seen = new Set<string>();
+    const out: MailyIssue[] = [];
+
+    for (const issue of issues) {
+      const { location, meta } = issue;
+      const key = [
+        issue.kind,
+        location.nodeId ?? '',
+        location.path.join('.'),
+        meta?.variable ?? meta?.each ?? meta?.showIfKey ?? meta?.url ?? '',
+      ].join('|');
+
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      out.push(issue);
+    }
+
+    return out;
+  }
+
+  /**
+   * Validate the content by running the *same* walk `render()` uses, but in
+   * collect mode so every located issue is gathered instead of thrown. Set any
+   * variable / payload values first to validate the substituted output.
+   *
+   * @returns `{ ok, issues }` where `ok` is `false` if any issue is an error.
+   */
+  validate(): MailyValidationResult {
+    this.collectIssues = true;
+    this.issues = [];
+
+    try {
+      // Building the JSX tree exercises every node/mark method, hitting the
+      // same issue sites that `render()` would throw at.
+      this.children();
+    } finally {
+      this.collectIssues = false;
+    }
+
+    const issues = this.dedupeIssues(this.issues);
+    this.issues = [];
+
+    return {
+      ok: issues.every((issue) => issue.severity !== 'error'),
+      issues,
+    };
+  }
+
   async render(
     options: RenderOptions = DEFAULT_RENDER_OPTIONS
   ): Promise<string> {
@@ -455,6 +649,8 @@ export class Maily {
         prev: nodes[index - 1],
         next: nodes[index + 1],
         parent: node,
+        path: [index],
+        ancestors: [],
       };
 
       const component = this.renderNode(node, nodeOptions);
@@ -593,12 +789,20 @@ export class Maily {
     options?: NodeOptions
   ): JSX.Element[] {
     const allNodes = node.content || [];
+    const parentPath = options?.path ?? [];
+    const childAncestors = [
+      ...(options?.ancestors ?? []),
+      { type: node.type, attrs: node.attrs },
+    ];
+
     return allNodes
       .map((childNode, index) => {
         const component = this.renderNode(childNode, {
           ...options,
           next: allNodes[index + 1],
           prev: allNodes[index - 1],
+          path: [...parentPath, index],
+          ancestors: childAncestors,
         });
         if (!component) {
           return null;
@@ -621,7 +825,15 @@ export class Maily {
       return this[type]?.(node, options) as JSX.Element;
     }
 
-    throw new Error(`Node type "${type}" is not supported.`);
+    this.addIssue(
+      node,
+      options,
+      'unsupported-node',
+      'error',
+      `Node type "${type}" is not supported.`,
+      { type }
+    );
+    return null;
   }
 
   // `renderMark` will call the method of the corresponding mark type
@@ -643,7 +855,15 @@ export class Maily {
           return this[type]?.(mark, acc, options) as JSX.Element;
         }
 
-        throw new Error(`Mark type "${type}" is not supported.`);
+        this.addIssue(
+          node,
+          options,
+          'unsupported-mark',
+          'error',
+          `Mark type "${type}" is not supported.`,
+          { type }
+        );
+        return acc;
       },
       <>{text}</>
     );
@@ -754,10 +974,13 @@ export class Maily {
     const rel = attrs?.rel || 'noopener noreferrer nofollow';
     const isUrlVariable = attrs?.isUrlVariable ?? false;
 
+    const linkNode = { type: 'link', attrs } as JSONContent;
     if (isUrlVariable) {
       const linkWithoutProtocol = this.removeLinkProtocol(href);
+      this.reportMissingLinkVariable(linkNode, linkWithoutProtocol, options);
       href = this.variableUrlValue(linkWithoutProtocol, options);
     } else {
+      this.reportInvalidLink(linkNode, attrs?.href, options);
       href = this.linkValues.get(href) || href;
     }
 
@@ -851,6 +1074,26 @@ export class Maily {
     const shouldShow = this.shouldShow(node, options);
     if (!shouldShow || !variable) {
       return <></>;
+    }
+
+    const required = node.attrs?.required;
+    if (this.shouldReplaceVariableValues && required !== false) {
+      const resolved =
+        (typeof payloadValue === 'object'
+          ? payloadValue[variable]
+          : payloadValue) ?? this.variableValues.get(variable);
+      const hasFallback =
+        fallback !== undefined && fallback !== null && fallback !== '';
+      if (resolved === undefined && !hasFallback) {
+        this.addIssue(
+          node,
+          options,
+          'missing-variable',
+          'error',
+          `Missing value for variable "${variable}".`,
+          { variable }
+        );
+      }
     }
 
     const formattedVariable = this.getVariableValue(
@@ -1034,6 +1277,12 @@ export class Maily {
       options
     );
 
+    if (isUrlVariable) {
+      this.reportMissingLinkVariable(node, url, options);
+    } else {
+      this.reportInvalidLink(node, url, options);
+    }
+
     const href = isUrlVariable
       ? this.variableUrlValue(url, options)
       : this.linkValues.get(url) || url;
@@ -1111,6 +1360,9 @@ export class Maily {
       return <></>;
     }
 
+    if (isSrcVariable) {
+      this.reportMissingLinkVariable(node, src, options);
+    }
     src = isSrcVariable ? this.variableUrlValue(src, options) : src;
 
     const { shouldRemoveBottomMargin } = this.getMarginOverrideConditions(
@@ -1165,6 +1417,12 @@ export class Maily {
       options
     );
 
+    if (isSrcVariable) {
+      this.reportMissingLinkVariable(node, src, options);
+    }
+    if (isExternalLinkVariable) {
+      this.reportMissingLinkVariable(node, externalLink, options);
+    }
     src = isSrcVariable ? this.variableUrlValue(src, options) : src;
     externalLink = isExternalLinkVariable
       ? this.variableUrlValue(externalLink, options)
@@ -1669,20 +1927,53 @@ export class Maily {
     let { payloadValue } = options || {};
     payloadValue = typeof payloadValue === 'object' ? payloadValue : {};
 
-    const values = this.payloadValues.get(each) ?? payloadValue[each] ?? [];
-    if (!Array.isArray(values)) {
-      throw new Error(`Payload value for each "${each}" is not an array`);
+    const raw = this.payloadValues.get(each) ?? (payloadValue as any)[each];
+
+    if (this.shouldReplaceVariableValues) {
+      if (!each || raw === undefined) {
+        this.addIssue(
+          node,
+          options,
+          'repeat-missing',
+          'error',
+          each
+            ? `No data provided for repeat "${each}".`
+            : 'Repeat block is missing an "each" key.',
+          { each }
+        );
+      } else if (!Array.isArray(raw)) {
+        this.addIssue(
+          node,
+          options,
+          'repeat-not-array',
+          'error',
+          `Repeat value for "${each}" is not an array.`,
+          { each }
+        );
+      }
+    } else if (raw !== undefined && !Array.isArray(raw)) {
+      this.addIssue(
+        node,
+        options,
+        'repeat-not-array',
+        'error',
+        `Repeat value for "${each}" is not an array.`,
+        { each }
+      );
     }
+
+    const values = Array.isArray(raw) ? raw : [];
 
     return (
       <>
-        {values.map((value) => {
+        {values.map((value, itemIndex) => {
           return (
             <Fragment key={generateKey()}>
               {this.getMappedContent(node, {
                 ...options,
                 parent: node,
                 payloadValue: value,
+                itemIndex,
               })}
             </Fragment>
           );
@@ -1711,7 +2002,24 @@ export class Maily {
 
     let { payloadValue } = options || {};
     payloadValue = typeof payloadValue === 'object' ? payloadValue : {};
-    return !!(this.payloadValues.get(showIfKey) ?? payloadValue[showIfKey]);
+
+    const isPresent =
+      this.payloadValues.has(showIfKey) ||
+      Object.prototype.hasOwnProperty.call(payloadValue, showIfKey);
+    if (this.shouldReplaceVariableValues && !isPresent) {
+      this.addIssue(
+        node,
+        options,
+        'condition-missing',
+        'warning',
+        `Condition key "${showIfKey}" was not provided; block is hidden.`,
+        { showIfKey }
+      );
+    }
+
+    return !!(
+      this.payloadValues.get(showIfKey) ?? (payloadValue as any)[showIfKey]
+    );
   }
 
   htmlCodeBlock(node: JSONContent, options?: NodeOptions): JSX.Element {
@@ -1783,6 +2091,12 @@ export class Maily {
       isExternalLinkVariable,
     } = attrs || {};
 
+    if (isSrcVariable) {
+      this.reportMissingLinkVariable(node, src, options);
+    }
+    if (isExternalLinkVariable) {
+      this.reportMissingLinkVariable(node, externalLink, options);
+    }
     src = isSrcVariable ? this.variableUrlValue(src, options) : src;
     externalLink = isExternalLinkVariable
       ? this.variableUrlValue(externalLink, options)

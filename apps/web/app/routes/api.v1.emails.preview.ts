@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { Route } from './+types/api.v1.emails.preview';
-import { render } from '@maily-to/render';
-import { serializeZodError } from '~/lib/errors';
+import { Maily } from '@maily-to/render';
+import { serializeZodError, summarizeIssues } from '~/lib/errors';
+import { json } from '~/lib/response';
 import { allowedFallbackFonts, allowedFontFormats } from '@maily-to/shared';
 
 export const DEFAULT_EDITOR_THEME_SCHEMA = z.object({
@@ -76,11 +77,16 @@ export async function action(args: Route.ActionArgs) {
   }
 
   const { content, previewText } = bodyData;
-  const html = await render(JSON.parse(content), {
-    pretty: true,
-    preview: previewText,
-    theme: bodyData.theme,
-  });
+  const maily = new Maily(JSON.parse(content));
+  maily.setPreviewText(previewText);
+  maily.setTheme(bodyData.theme || {});
+
+  const result = maily.validate();
+  if (!result.ok) {
+    return json(summarizeIssues(result.issues), { status: 422 });
+  }
+
+  const html = await maily.render({ pretty: true });
 
   return { html };
 }

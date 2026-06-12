@@ -17,6 +17,7 @@ import { CopyEmailHtml } from './copy-email-html';
 import { DeleteEmailDialog } from './delete-email-dialog';
 import { EmailEditor } from './email-editor';
 import { PreviewEmailDialog } from './preview-email-dialog';
+import { showIssues } from './email-issues-toast';
 import { PreviewTextInfo } from './preview-text-info';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
@@ -115,12 +116,25 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
             disabled={isSendTestEmailPending}
-            onClick={() => {
-              toast.promise(sendTestEmail(), {
-                loading: 'Sending Test Email...',
-                success: 'Test Email has been sent',
-                error: (err) => err?.message || 'Failed to send test email',
-              });
+            onClick={async () => {
+              const toastId = toast.loading('Sending Test Email...');
+              try {
+                await sendTestEmail();
+                toast.success('Test Email has been sent', { id: toastId });
+              } catch (err: any) {
+                if (
+                  FetchError.isFetchError(err) &&
+                  Array.isArray(err.data?.issues) &&
+                  err.data.issues.length > 0
+                ) {
+                  toast.dismiss(toastId);
+                  showIssues(err.data.issues, editor);
+                } else {
+                  toast.error(err?.message || 'Failed to send test email', {
+                    id: toastId,
+                  });
+                }
+              }
             }}
           >
             {isSendTestEmailPending ? (

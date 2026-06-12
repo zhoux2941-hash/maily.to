@@ -5,11 +5,13 @@ type AppResponse = Record<string, any>;
 export class FetchError extends Error {
   status: number;
   message: string;
+  data?: any;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, data?: any) {
     super(message);
     this.status = status;
     this.message = message;
+    this.data = data;
   }
 
   static isFetchError(error: any): error is FetchError {
@@ -60,7 +62,7 @@ export async function httpCall<ResponseType = AppResponse>(
 
     if (!response.ok) {
       if ('errors' in data) {
-        throw new FetchError(response.status, data.message);
+        throw new FetchError(response.status, data.message, data);
       } else {
         throw new Error('An unexpected error occurred');
       }

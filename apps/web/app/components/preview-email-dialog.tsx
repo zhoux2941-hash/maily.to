@@ -7,7 +7,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from './ui/dialog';
-import { httpPost } from '~/lib/http';
+import { FetchError, httpPost } from '~/lib/http';
+import { showIssues } from './email-issues-toast';
 import type { Editor } from '@tiptap/core';
 import { useState } from 'react';
 import { EmailPreviewIFrame } from './email-preview-iframe';
@@ -43,6 +44,14 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
       setOpen(true);
     },
     onError: (error) => {
+      if (
+        FetchError.isFetchError(error) &&
+        Array.isArray(error.data?.issues) &&
+        error.data.issues.length > 0
+      ) {
+        showIssues(error.data.issues, editor);
+        return;
+      }
       toast.error(error?.message || 'Failed to preview email');
     },
   });
