@@ -47,6 +47,103 @@ export interface Database {
           }
         ]
       }
+      mail_test_sends: {
+        Row: {
+          created_at: string
+          dataset: Json
+          error_message: string | null
+          from_email: string
+          id: string
+          plain_text_strategy: string
+          preview_text: string | null
+          provider: string
+          provider_message_id: string | null
+          rendered_html: string
+          rendered_text: string | null
+          reply_to: string | null
+          resent_from_id: string | null
+          source: string
+          status: string
+          subject: string
+          template_content: Json
+          template_fingerprint: string
+          template_id: string | null
+          template_title: string | null
+          to_emails: string[]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          dataset?: Json
+          error_message?: string | null
+          from_email: string
+          id?: string
+          plain_text_strategy?: string
+          preview_text?: string | null
+          provider?: string
+          provider_message_id?: string | null
+          rendered_html: string
+          rendered_text?: string | null
+          reply_to?: string | null
+          resent_from_id?: string | null
+          source?: string
+          status: string
+          subject: string
+          template_content: Json
+          template_fingerprint: string
+          template_id?: string | null
+          template_title?: string | null
+          to_emails: string[]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          dataset?: Json
+          error_message?: string | null
+          from_email?: string
+          id?: string
+          plain_text_strategy?: string
+          preview_text?: string | null
+          provider?: string
+          provider_message_id?: string | null
+          rendered_html?: string
+          rendered_text?: string | null
+          reply_to?: string | null
+          resent_from_id?: string | null
+          source?: string
+          status?: string
+          subject?: string
+          template_content?: Json
+          template_fingerprint?: string
+          template_id?: string | null
+          template_title?: string | null
+          to_emails?: string[]
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mail_test_sends_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mail_test_sends_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "mails"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mail_test_sends_resent_from_id_fkey"
+            columns: ["resent_from_id"]
+            isOneToOne: false
+            referencedRelation: "mail_test_sends"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
     }
     Views: {
       [_ in never]: never

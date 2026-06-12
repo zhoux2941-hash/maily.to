@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm --filter @maily-to/render test)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm --filter @maily-to/shared build)",
+      "Bash(turbo run:*)",
+      "Bash(pnpm exec:*)",
+      "Bash(pnpm --filter @maily-to/web typecheck)",
+      "Bash(pnpm --filter @maily-to/render lint)",
+      "Bash(pnpm --filter @maily-to/web build)"
+    ]
+  }
+}

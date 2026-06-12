@@ -30,6 +30,30 @@ describe('render', () => {
     expect(result).toMatchInlineSnapshot(`"John Doe"`);
   });
 
+  it('should replace variables via render() helper variableValues', async () => {
+    const content = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'variable',
+              attrs: { id: 'name', fallback: 'Buddy' },
+            },
+          ],
+        },
+      ],
+    };
+
+    const result = await render(content, {
+      plainText: true,
+      variableValues: { name: 'John Doe' },
+    });
+
+    expect(result).toMatchInlineSnapshot(`"John Doe"`);
+  });
+
   it('should replace variables with default formatted value', async () => {
     const content = {
       type: 'doc',

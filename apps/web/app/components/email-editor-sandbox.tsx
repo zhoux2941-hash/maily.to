@@ -18,6 +18,7 @@ import { DeleteEmailDialog } from './delete-email-dialog';
 import { EmailEditor } from './email-editor';
 import { PreviewEmailDialog } from './preview-email-dialog';
 import { PreviewTextInfo } from './preview-text-info';
+import { TestSendHistoryDialog } from './test-send-history-dialog';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import defaultEmailJSON from '~/lib/default-editor-json.json';
@@ -58,6 +59,12 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
 
+  const [plainTextStrategy, setPlainTextStrategy] = useState<
+    'html_only' | 'html_plus_text'
+  >('html_only');
+  const [showDataset, setShowDataset] = useState(false);
+  const [datasetText, setDatasetText] = useState('');
+
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
       mutationFn: (data: UpdateTemplateData) => {
@@ -86,6 +93,21 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           throw new FetchError(400, 'Editor content is empty');
         }
 
+        let dataset: Record<string, any> | undefined;
+        const trimmedDataset = datasetText.trim();
+        if (trimmedDataset) {
+          let parsed: Record<string, any>;
+          try {
+            parsed = JSON.parse(trimmedDataset);
+          } catch {
+            throw new FetchError(400, 'Variables must be valid JSON');
+          }
+          dataset =
+            'variableValues' in parsed || 'payloadValues' in parsed
+              ? parsed
+              : { variableValues: parsed };
+        }
+
         return httpPost(`/api/v1/emails/send`, {
           subject,
           previewText,
@@ -93,6 +115,9 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           to,
           replyTo,
           content: JSON.stringify(json),
+          templateId: template?.id,
+          plainTextStrategy,
+          dataset,
         });
       },
     });
@@ -111,6 +136,19 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             editor={editor}
           />
           <CopyEmailHtml previewText={previewText} editor={editor} />
+          <select
+            className="h-[28px] cursor-pointer rounded-md border border-gray-200 bg-white px-2 text-sm text-black focus:outline-none"
+            value={plainTextStrategy}
+            onChange={(event) =>
+              setPlainTextStrategy(
+                event.target.value as 'html_only' | 'html_plus_text'
+              )
+            }
+            title="Plain-text strategy for the test send"
+          >
+            <option value="html_only">HTML only</option>
+            <option value="html_plus_text">HTML + text</option>
+          </select>
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
@@ -178,6 +216,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
 
         {template?.id && (
           <div className="flex items-center gap-1.5">
+            <TestSendHistoryDialog templateId={template.id} />
             <DeleteEmailDialog templateId={template.id} />
             <button
               className={cn(
@@ -301,6 +340,43 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             onChange={(event) => setTo(event.target.value)}
           />
         </Label>
+
+        {!showDataset && (
+          <button
+            type="button"
+            className="px-1 py-2.5 text-left text-sm text-gray-500 hover:text-gray-700"
+            onClick={() => setShowDataset(true)}
+          >
+            + Add variables
+          </button>
+        )}
+
+        {showDataset && (
+          <Label className="flex items-start font-normal">
+            <span className="w-20 shrink-0 pt-2.5 font-normal text-gray-600">
+              Variables
+            </span>
+            <div className="flex grow items-start">
+              <textarea
+                className="h-24 grow resize-y rounded-none border-none py-2.5 font-mono text-sm focus-visible:outline-none"
+                placeholder={'{ "name": "John Doe" }'}
+                value={datasetText}
+                onChange={(event) => setDatasetText(event.target.value)}
+                spellCheck={false}
+              />
+              <button
+                type="button"
+                className="flex shrink-0 items-center bg-transparent px-1 pt-2.5 text-gray-500 hover:text-gray-700"
+                onClick={() => {
+                  setDatasetText('');
+                  setShowDataset(false);
+                }}
+              >
+                <XIcon className="inline-block size-4" />
+              </button>
+            </div>
+          </Label>
+        )}
 
         <div className="relative my-6">
           <Input
