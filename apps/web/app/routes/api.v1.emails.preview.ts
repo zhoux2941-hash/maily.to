@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Route } from './+types/api.v1.emails.preview';
-import { render } from '@maily-to/render';
+import { render, checkDependencies } from '@maily-to/render';
 import { serializeZodError } from '~/lib/errors';
 import { allowedFallbackFonts, allowedFontFormats } from '@maily-to/shared';
 
@@ -76,11 +76,18 @@ export async function action(args: Route.ActionArgs) {
   }
 
   const { content, previewText } = bodyData;
-  const html = await render(JSON.parse(content), {
+  const jsonContent = JSON.parse(content);
+  const html = await render(jsonContent, {
     pretty: true,
     preview: previewText,
     theme: bodyData.theme,
   });
 
-  return { html };
+  const dependencyReport = checkDependencies({
+    content: jsonContent,
+    config: { preview: previewText, theme: bodyData.theme },
+    html,
+  });
+
+  return { html, dependencyReport };
 }

@@ -11,7 +11,7 @@ import { httpPost } from '~/lib/http';
 import type { Editor } from '@tiptap/core';
 import { useState } from 'react';
 import { EmailPreviewIFrame } from './email-preview-iframe';
-import { EyeIcon, Loader2Icon } from 'lucide-react';
+import { EyeIcon, Loader2Icon, AlertTriangleIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 type PreviewEmailDialogProps = {
@@ -22,6 +22,9 @@ type PreviewEmailDialogProps = {
 
 type PreviewEmailResponse = {
   html: string;
+  dependencyReport?: {
+    summary: { errors: number; warnings: number; infos: number; total: number };
+  };
 };
 
 export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
@@ -29,6 +32,7 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
 
   const [open, setOpen] = useState(false);
   const [html, setHtml] = useState('');
+  const [report, setReport] = useState<PreviewEmailResponse['dependencyReport'] | null>(null);
 
   const { mutate, isPending } = useMutation({
     mutationFn: async () => {
@@ -40,6 +44,7 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
     },
     onSuccess: (data) => {
       setHtml(data?.html);
+      setReport(data?.dependencyReport ?? null);
       setOpen(true);
     },
     onError: (error) => {
@@ -95,6 +100,23 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
               </p>
             </div>
           </div>
+
+          {report &&
+            (report.summary.errors > 0 || report.summary.warnings > 0) && (
+              <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm">
+                <AlertTriangleIcon className="size-4 shrink-0 text-amber-600" />
+                <span className="text-amber-800">
+                  {report.summary.errors > 0 &&
+                    `${report.summary.errors} error(s)`}
+                  {report.summary.errors > 0 &&
+                    report.summary.warnings > 0 &&
+                    ', '}
+                  {report.summary.warnings > 0 &&
+                    `${report.summary.warnings} warning(s)`}{' '}
+                  found in template dependencies
+                </span>
+              </div>
+            )}
 
           <div className="shadow-xs flex min-h-[75vh] w-full grow overflow-hidden rounded-xl border border-gray-200 bg-white">
             <EmailPreviewIFrame

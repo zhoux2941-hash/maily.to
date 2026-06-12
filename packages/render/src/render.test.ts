@@ -1,4 +1,4 @@
-import { Maily, render } from './index';
+import { Maily, render, checkDependencies } from './index';
 import { Preheader } from './preheader';
 
 describe('render', () => {
@@ -553,6 +553,413 @@ describe('render', () => {
       const result = preheader.render(complexPreheaderContent);
 
       expect(result).toBe('Order #ORD-789 for Alice Smith');
+    });
+  });
+
+  describe('dependency checker', () => {
+    const emptyContent = { type: 'doc', content: [] };
+
+    it('should return clean report for empty content (only info)', () => {
+      const report = checkDependencies({ content: emptyContent });
+      expect(report.summary.errors).toBe(0);
+      expect(report.summary.warnings).toBe(0);
+      // info: no preview text + no tracking pixel
+      expect(report.summary.infos).toBe(2);
+      expect(report.issues.every((i) => i.severity === 'info')).toBe(true);
+    });
+
+    it('should detect empty image src as error', () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'image',
+            attrs: { src: '', alt: 'test' },
+          },
+        ],
+      };
+      const report = checkDependencies({ content });
+      const imageErrors = report.issues.filter(
+        (i) => i.category === 'image' && i.severity === 'error'
+      );
+      expect(imageErrors.length).toBe(1);
+      expect(imageErrors[0].message).toContain('Empty');
+    });
+
+    it('should warn on variable image src with no value', () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'image',
+            attrs: { src: 'hero_image', isSrcVariable: true },
+          },
+        ],
+      };
+      const report = checkDependencies({ content });
+      const varWarnings = report.issues.filter(
+        (i) => i.category === 'variable-link' && i.severity === 'warning'
+      );
+      expect(varWarnings.length).toBe(1);
+      expect(varWarnings[0].value).toBe('hero_image');
+    });
+
+    it('should produce no issue for variable image src with value set', () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'image',
+            attrs: { src: 'hero_image', isSrcVariable: true },
+          },
+        ],
+      };
+      const report = checkDependencies({
+        content,
+        variableValues: { hero_image: 'https://cdn.example.com/hero.png' },
+      });
+      const imageIssues = report.issues.filter((i) => i.category === 'image');
+      const varIssues = report.issues.filter(
+        (i) => i.category === 'variable-link'
+      );
+      expect(imageIssues.length).toBe(0);
+      expect(varIssues.length).toBe(0);
+    });
+
+    it('should detect invalid button URL as error', () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'button',
+            attrs: { url: 'not-a-valid-url', text: 'Click' },
+          },
+        ],
+      };
+      const report = checkDependencies({ content });
+      const btnErrors = report.issues.filter(
+        (i) => i.category === 'button-link' && i.severity === 'error'
+      );
+      expect(btnErrors.length).toBe(1);
+      expect(btnErrors[0].value).toBe('not-a-valid-url');
+    });
+
+    it('should warn on link mark with isUrlVariable and no value', () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: 'click here',
+                marks: [
+                  {
+                    type: 'link',
+                    attrs: { href: 'unsubscribe_url', isUrlVariable: true },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      const report = checkDependencies({ content });
+      const varWarnings = report.issues.filter(
+        (i) => i.category === 'variable-link'
+      );
+      expect(varWarnings.length).toBe(1);
+    });
+
+    it('should flag missing preview text as info', () => {
+      const report = checkDependencies({ content: emptyContent });
+      const previewInfos = report.issues.filter(
+        (i) => i.category === 'preview-text'
+      );
+      expect(previewInfos.length).toBe(1);
+      expect(previewInfos[0].severity).toBe('info');
+    });
+
+    it('should warn on long preview text', () => {
+      const longText = 'A'.repeat(160);
+      const report = checkDependencies({
+        content: emptyContent,
+        config: { preview: longText },
+      });
+      const previewWarnings = report.issues.filter(
+        (i) => i.category === 'preview-text' && i.severity === 'warning'
+      );
+      expect(previewWarnings.length).toBe(1);
+      expect(previewWarnings[0].message).toContain('160');
+    });
+
+    it('should flag missing tracking pixel as info', () => {
+      const report = checkDependencies({ content: emptyContent });
+      const trackingInfos = report.issues.filter(
+        (i) => i.category === 'tracking-pixel'
+      );
+      expect(trackingInfos.length).toBe(1);
+      expect(trackingInfos[0].severity).toBe('info');
+    });
+
+    it('should detect invalid tracking pixel URL as error', () => {
+      const report = checkDependencies({
+        content: emptyContent,
+        openTrackingPixel: 'not-a-url',
+      });
+      const trackingErrors = report.issues.filter(
+        (i) => i.category === 'tracking-pixel' && i.severity === 'error'
+      );
+      expect(trackingErrors.length).toBe(1);
+    });
+
+    it('should flag non-default font without webFont URL as info', () => {
+      const report = checkDependencies({
+        content: emptyContent,
+        config: {
+          theme: {
+            font: {
+              fontFamily: 'Roboto',
+              fallbackFontFamily: 'sans-serif',
+            },
+          },
+        },
+      });
+      const fontInfos = report.issues.filter(
+        (i) => i.category === 'web-font' && i.severity === 'info'
+      );
+      expect(fontInfos.length).toBe(1);
+      expect(fontInfos[0].value).toBe('Roboto');
+    });
+
+    it('should detect javascript: URL as error', () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'button',
+            attrs: { url: 'javascript:alert(1)', text: 'Click' },
+          },
+        ],
+      };
+      const report = checkDependencies({ content });
+      const jsErrors = report.issues.filter(
+        (i) => i.severity === 'error' && i.message.includes('javascript')
+      );
+      expect(jsErrors.length).toBe(1);
+    });
+
+    it('should flag htmlCodeBlock as info', () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'htmlCodeBlock',
+            content: [{ type: 'text', text: '<div>custom html</div>' }],
+          },
+        ],
+      };
+      const report = checkDependencies({ content });
+      const htmlInfos = report.issues.filter(
+        (i) => i.category === 'html-code-block'
+      );
+      expect(htmlInfos.length).toBe(1);
+      expect(htmlInfos[0].severity).toBe('info');
+    });
+
+    it('should walk children inside repeat blocks', () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'repeat',
+            attrs: { each: 'items' },
+            content: [
+              {
+                type: 'image',
+                attrs: { src: '', alt: 'item' },
+              },
+            ],
+          },
+        ],
+      };
+      const report = checkDependencies({ content });
+      const imageErrors = report.issues.filter(
+        (i) => i.category === 'image' && i.severity === 'error'
+      );
+      expect(imageErrors.length).toBe(1);
+      expect(imageErrors[0].nodePath).toContain('repeat');
+    });
+
+    it('should deduplicate same issue found in JSON and HTML', () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: 'click',
+                marks: [
+                  {
+                    type: 'link',
+                    attrs: { href: '{{unsubscribe_url}}' },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      // Same unresolved variable appears in rendered HTML <a href>
+      const html =
+        '<html><body><a href="{{unsubscribe_url}}">click</a></body></html>';
+      const report = checkDependencies({ content, html });
+      const varIssues = report.issues.filter(
+        (i) =>
+          i.category === 'variable-link' &&
+          i.value.includes('unsubscribe_url')
+      );
+      // Should appear once, not twice (JSON preferred over HTML)
+      expect(varIssues.length).toBe(1);
+      expect(varIssues[0].source).toBe('json');
+    });
+
+    it('should compute summary counts correctly', () => {
+      const content = {
+        type: 'doc',
+        content: [
+          { type: 'image', attrs: { src: '' } },
+          {
+            type: 'button',
+            attrs: { url: 'not-valid', text: 'Click' },
+          },
+          {
+            type: 'image',
+            attrs: { src: 'hero', isSrcVariable: true },
+          },
+        ],
+      };
+      const report = checkDependencies({ content });
+      // 2 errors (empty image src, invalid button URL)
+      expect(report.summary.errors).toBe(2);
+      // 1 warning (variable image with no value)
+      expect(report.summary.warnings).toBe(1);
+      // info: no preview text + no tracking pixel
+      expect(report.summary.infos).toBe(2);
+      expect(report.summary.total).toBe(5);
+    });
+
+    it('should work end-to-end with Maily class', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: 'Hello' }],
+          },
+        ],
+      };
+      const maily = new Maily(content);
+      const html = await maily.render({ pretty: true });
+      const report = maily.checkDependencies(html);
+
+      expect(report).toBeDefined();
+      expect(report.summary).toBeDefined();
+      expect(report.issues).toBeInstanceOf(Array);
+      expect(report.checkedAt).toBeTruthy();
+    });
+
+    it('should detect unresolved variables in rendered HTML', () => {
+      const html =
+        '<html><body><a href="{{unsubscribe_url}}">Unsubscribe</a></body></html>';
+      const report = checkDependencies({ content: emptyContent, html });
+      const varWarnings = report.issues.filter(
+        (i) =>
+          i.category === 'variable-link' &&
+          i.source === 'html'
+      );
+      expect(varWarnings.length).toBe(1);
+      expect(varWarnings[0].value).toContain('unsubscribe_url');
+    });
+
+    it('should skip mailto, tel and anchor links', () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: 'email',
+                marks: [
+                  { type: 'link', attrs: { href: 'mailto:test@test.com' } },
+                ],
+              },
+              {
+                type: 'text',
+                text: 'call',
+                marks: [
+                  { type: 'link', attrs: { href: 'tel:+1234567890' } },
+                ],
+              },
+              {
+                type: 'text',
+                text: 'top',
+                marks: [{ type: 'link', attrs: { href: '#top' } }],
+              },
+            ],
+          },
+        ],
+      };
+      const report = checkDependencies({ content });
+      const linkIssues = report.issues.filter((i) => i.category === 'link');
+      expect(linkIssues.length).toBe(0);
+    });
+
+    it('should detect empty button URL as error', () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'button',
+            attrs: { url: '', text: 'Click' },
+          },
+        ],
+      };
+      const report = checkDependencies({ content });
+      const btnErrors = report.issues.filter(
+        (i) => i.category === 'button-link' && i.severity === 'error'
+      );
+      expect(btnErrors.length).toBe(1);
+    });
+
+    it('should check linkCard link and image', () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'linkCard',
+            attrs: {
+              link: 'not-valid',
+              image: 'also-not-valid',
+              title: 'Test Card',
+            },
+          },
+        ],
+      };
+      const report = checkDependencies({ content });
+      const linkErrors = report.issues.filter(
+        (i) => i.category === 'link' && i.severity === 'error'
+      );
+      const imageErrors = report.issues.filter(
+        (i) => i.category === 'image' && i.severity === 'error'
+      );
+      expect(linkErrors.length).toBe(1);
+      expect(imageErrors.length).toBe(1);
     });
   });
 });

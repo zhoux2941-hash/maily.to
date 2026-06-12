@@ -15,6 +15,9 @@ type CopyEmailHtmlProps = {
 
 type PreviewEmailResponse = {
   html: string;
+  dependencyReport?: {
+    summary: { errors: number; warnings: number; infos: number; total: number };
+  };
 };
 
 export function CopyEmailHtml(props: CopyEmailHtmlProps) {
@@ -48,6 +51,69 @@ export function CopyEmailHtml(props: CopyEmailHtmlProps) {
         }
 
         const data = await mutateAsync();
+
+        // Check for dependency errors before copying
+        if (data.dependencyReport?.summary.errors > 0) {
+          toast.custom(
+            (t) => (
+              <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm shadow-sm">
+                <p className="font-medium text-red-800">
+                  {data.dependencyReport.summary.errors} error(s) found in
+                  template dependencies.
+                </p>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    className="rounded bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-700"
+                    onClick={async () => {
+                      toast.dismiss(t);
+                      if (isSafari()) {
+                        // For Safari, show the manual copy prompt
+                        toast.custom(
+                          (t2) => (
+                            <div className="rounded-md border border-gray-200 bg-white p-2 text-sm shadow-sm">
+                              Please{' '}
+                              <button
+                                className="inline-flex items-center rounded-md bg-black px-1 text-white"
+                                onClick={async () => {
+                                  toast.dismiss(t2);
+                                  const success = await copy(data.html);
+                                  toast[success ? 'success' : 'error'](
+                                    success
+                                      ? 'Email HTML copied to clipboard'
+                                      : 'Failed to Copy'
+                                  );
+                                }}
+                              >
+                                <ClipboardIcon className="inline-block size-3 shrink-0" />
+                                &nbsp;click here
+                              </button>{' '}
+                              to copy.
+                            </div>
+                          ),
+                          { duration: 10000 }
+                        );
+                      } else {
+                        await copy(data.html);
+                        setIsCopied(true);
+                        setTimeout(() => setIsCopied(false), 2000);
+                      }
+                    }}
+                  >
+                    Copy Anyway
+                  </button>
+                  <button
+                    className="rounded border border-gray-300 bg-white px-2 py-1 text-xs hover:bg-gray-50"
+                    onClick={() => toast.dismiss(t)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ),
+            { duration: 10000 }
+          );
+          return;
+        }
 
         if (isSafari()) {
           toast.custom(

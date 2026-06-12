@@ -35,6 +35,10 @@ import {
   DEFAULT_LINK_TEXT_COLOR,
 } from '@maily-to/shared';
 import { Preheader } from './preheader';
+import {
+  checkDependencies,
+  type DependencyReport,
+} from './dependency-checker';
 
 interface NodeOptions {
   parent?: JSONContent;
@@ -432,6 +436,27 @@ export class Maily {
     } catch (err) {
       return false;
     }
+  }
+
+  /**
+   * `checkDependencies` will scan the template for external dependencies
+   * (image URLs, button links, regular links, variable links, web fonts,
+   * preview text, tracking pixel) and return a report of issues found.
+   *
+   * Pass the rendered HTML to also scan the final output for unresolved
+   * variables and other render-time issues.
+   *
+   * @param html - Optional rendered HTML string for HTML-level scanning
+   */
+  checkDependencies(html?: string): DependencyReport {
+    return checkDependencies({
+      content: this.content,
+      config: this.config,
+      html,
+      openTrackingPixel: this.openTrackingPixel,
+      variableValues: Object.fromEntries(this.variableValues),
+      shouldReplaceVariables: this.shouldReplaceVariableValues,
+    });
   }
 
   async render(
