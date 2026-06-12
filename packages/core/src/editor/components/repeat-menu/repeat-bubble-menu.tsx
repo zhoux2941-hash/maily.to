@@ -1,5 +1,6 @@
 import { cn } from '@/editor/utils/classname';
 import { isTextSelected } from '@/editor/utils/is-text-selected';
+import { isProtectedNodeActive } from '@/editor/utils/is-protected-node';
 import { BubbleMenu, findChildren } from '@tiptap/react';
 import { InfoIcon } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -41,6 +42,10 @@ export function RepeatBubbleMenu(props: EditorBubbleMenuProps) {
     ...props,
     ...(appendTo ? { appendTo: appendTo.current } : {}),
     shouldShow: ({ editor }) => {
+      if (isProtectedNodeActive(editor)) {
+        return false;
+      }
+
       const activeForNode = getClosestNodeByName(editor, 'repeat');
       const sectionNodeChildren = activeForNode
         ? findChildren(activeForNode?.node, (node) => {

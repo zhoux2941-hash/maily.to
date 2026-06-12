@@ -1,3 +1,4 @@
+import { isProtectedNodeActive } from '@/editor/utils/is-protected-node';
 import { AllowedLogoSize, allowedLogoSize } from '@/editor/nodes/logo/logo';
 import { getNewHeight, getNewWidth } from '@/editor/utils/aspect-ratio';
 import { borderRadius } from '@/editor/utils/border-radius';
@@ -31,7 +32,7 @@ export function ImageBubbleMenu(props: EditorBubbleMenuProps) {
     ...props,
     ...(appendTo ? { appendTo: appendTo.current } : {}),
     shouldShow: ({ editor }) => {
-      if (!editor.isEditable) {
+      if (!editor.isEditable || isProtectedNodeActive(editor)) {
         return false;
       }
 

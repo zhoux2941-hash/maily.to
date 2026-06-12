@@ -1,3 +1,4 @@
+import { isProtectedNodeActive } from '@/editor/utils/is-protected-node';
 import { deleteNode } from '@/editor/utils/delete-node';
 import { isTextSelected } from '@/editor/utils/is-text-selected';
 import { BubbleMenu, findChildren } from '@tiptap/react';
@@ -42,6 +43,10 @@ export function SectionBubbleMenu(props: EditorBubbleMenuProps) {
     ...props,
     ...(appendTo ? { appendTo: appendTo.current } : {}),
     shouldShow: ({ editor }) => {
+      if (isProtectedNodeActive(editor)) {
+        return false;
+      }
+
       const activeSectionNode = getClosestNodeByName(editor, 'section');
       const repeatNodeChildren = activeSectionNode
         ? findChildren(activeSectionNode?.node, (node) => {

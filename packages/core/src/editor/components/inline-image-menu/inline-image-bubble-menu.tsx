@@ -7,6 +7,7 @@ import { useInlineImageState } from './use-inline-image-state';
 import { LinkInputPopover } from '../ui/link-input-popover';
 import { ImageDownIcon } from 'lucide-react';
 import { isTextSelected } from '@/editor/utils/is-text-selected';
+import { isProtectedNodeActive } from '@/editor/utils/is-protected-node';
 import {
   DEFAULT_INLINE_IMAGE_HEIGHT,
   DEFAULT_INLINE_IMAGE_WIDTH,
@@ -24,7 +25,7 @@ export function InlineImageBubbleMenu(props: EditorBubbleMenuProps) {
     ...props,
     ...(appendTo ? { appendTo: appendTo.current } : {}),
     shouldShow: ({ editor }) => {
-      if (!editor.isEditable) {
+      if (!editor.isEditable || isProtectedNodeActive(editor)) {
         return false;
       }
 

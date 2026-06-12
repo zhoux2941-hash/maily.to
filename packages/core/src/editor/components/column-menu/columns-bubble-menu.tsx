@@ -4,6 +4,7 @@ import { getRenderContainer } from '../../utils/get-render-container';
 import { sticky } from 'tippy.js';
 import { EditorBubbleMenuProps } from '../text-menu/text-bubble-menu';
 import { isTextSelected } from '@/editor/utils/is-text-selected';
+import { isProtectedNodeActive } from '@/editor/utils/is-protected-node';
 import { ColumnsBubbleMenuContent } from './columns-bubble-menu-content';
 
 export function ColumnsBubbleMenu(props: EditorBubbleMenuProps) {
@@ -25,6 +26,10 @@ export function ColumnsBubbleMenu(props: EditorBubbleMenuProps) {
     ...props,
     ...(appendTo ? { appendTo: appendTo.current } : {}),
     shouldShow: ({ editor }) => {
+      if (isProtectedNodeActive(editor)) {
+        return false;
+      }
+
       if (
         isTextSelected(editor) ||
         editor.isActive('section') ||

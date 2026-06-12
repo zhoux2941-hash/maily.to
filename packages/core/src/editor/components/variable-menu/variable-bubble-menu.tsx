@@ -3,6 +3,7 @@ import { sticky } from 'tippy.js';
 import { TextBubbleContent } from '../text-menu/text-bubble-content';
 import { EditorBubbleMenuProps } from '../text-menu/text-bubble-menu';
 import { TooltipProvider } from '../ui/tooltip';
+import { isProtectedNodeActive } from '@/editor/utils/is-protected-node';
 
 export function VariableBubbleMenu(props: EditorBubbleMenuProps) {
   const { editor, appendTo } = props;
@@ -14,6 +15,9 @@ export function VariableBubbleMenu(props: EditorBubbleMenuProps) {
     ...props,
     pluginKey: 'variable-menu',
     shouldShow: ({ editor }) => {
+      if (isProtectedNodeActive(editor)) {
+        return false;
+      }
       return editor.isActive('variable') && !editor.storage.variable?.popover;
     },
     tippyOptions: {

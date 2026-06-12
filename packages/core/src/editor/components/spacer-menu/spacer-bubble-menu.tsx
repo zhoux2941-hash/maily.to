@@ -1,4 +1,5 @@
 import { BubbleMenu } from '@tiptap/react';
+import { isProtectedNodeActive } from '@/editor/utils/is-protected-node';
 
 import { BubbleMenuButton } from '../bubble-menu-button';
 import {
@@ -37,7 +38,7 @@ export function SpacerBubbleMenu(props: EditorBubbleMenuProps) {
     ...props,
     ...(appendTo ? { appendTo: appendTo.current } : {}),
     shouldShow: ({ editor }) => {
-      if (!editor.isEditable) {
+      if (!editor.isEditable || isProtectedNodeActive(editor)) {
         return false;
       }
 

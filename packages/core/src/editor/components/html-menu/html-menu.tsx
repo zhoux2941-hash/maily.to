@@ -4,6 +4,7 @@ import { CodeXmlIcon, ViewIcon } from 'lucide-react';
 import { useCallback } from 'react';
 import { sticky } from 'tippy.js';
 import { getRenderContainer } from '../../utils/get-render-container';
+import { isProtectedNodeActive } from '@/editor/utils/is-protected-node';
 import { ShowPopover } from '../show-popover';
 import { EditorBubbleMenuProps } from '../text-menu/text-bubble-menu';
 import { Divider } from '../ui/divider';
@@ -36,6 +37,9 @@ export function HTMLBubbleMenu(props: EditorBubbleMenuProps) {
     ...props,
     ...(appendTo ? { appendTo: appendTo.current } : {}),
     shouldShow: ({ editor }) => {
+      if (isProtectedNodeActive(editor)) {
+        return false;
+      }
       return editor.isActive('htmlCodeBlock');
     },
     tippyOptions: {

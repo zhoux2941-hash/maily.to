@@ -1,6 +1,7 @@
 import { ColumnExtension } from '@/editor/nodes/columns/column';
 import { ColumnsExtension } from '@/editor/nodes/columns/columns';
 import { SectionExtension } from '@/editor/nodes/section/section';
+import { isProtectedNodeActive } from '@/editor/utils/is-protected-node';
 import { isCustomNodeSelected } from '@/editor/utils/is-custom-node-selected';
 import { isTextSelected } from '@/editor/utils/is-text-selected';
 import { BubbleMenu, BubbleMenuProps } from '@tiptap/react';
@@ -44,6 +45,10 @@ export function TextBubbleMenu(props: EditorBubbleMenuProps) {
     pluginKey: 'text-menu',
     shouldShow: ({ editor, from, view }) => {
       if (!view || editor.view.dragging) {
+        return false;
+      }
+
+      if (isProtectedNodeActive(editor)) {
         return false;
       }
 

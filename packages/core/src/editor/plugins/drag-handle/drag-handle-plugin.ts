@@ -336,6 +336,12 @@ export function DragHandlePlugin(
   let currentNode: TNode | null = null;
   let lastNodePos = -1;
   element.addEventListener('dragstart', (e) => {
+    // Prevent dragging protected blocks
+    if (currentNode?.attrs?.isProtected) {
+      e.preventDefault();
+      return;
+    }
+
     const { view } = editor;
     if (!e.dataTransfer) return;
     const { empty, $from, $to } = view.state.selection;
@@ -507,11 +513,26 @@ export function DragHandlePlugin(
                   editor: editor,
                   node: currentNode,
                   pos: lastNodePos,
-                }),
+                });
+
+            // Hide drag handle for protected blocks
+            const $resolvedPos = editor.state.doc.resolve(r);
+            let isProtected = false;
+            for (let depth = $resolvedPos.depth; depth >= 0; depth--) {
+              if ($resolvedPos.node(depth).attrs?.isProtected) {
+                isProtected = true;
+                break;
+              }
+            }
+
+            if (isProtected) {
+              tippyInstance.hide();
+            } else {
               tippyInstance.setProps({
                 getReferenceClientRect: () => o.getBoundingClientRect(),
               }),
-              tippyInstance.show();
+                tippyInstance.show();
+            }
           }
           return false;
         },

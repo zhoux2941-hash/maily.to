@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { NodeSelection } from '@tiptap/pm/state';
 
 import type { Node } from '@tiptap/pm/model';
-import { Copy, GripVertical, Plus, Trash2 } from 'lucide-react';
+import { Copy, GripVertical, LockIcon, LockOpenIcon, Plus, Trash2 } from 'lucide-react';
 import { BaseButton } from './base-button';
 import {
   Tooltip,
@@ -40,6 +40,8 @@ export function ContentMenu(props: ContentMenuProps) {
   );
 
   function duplicateNode() {
+    if (currentNode?.attrs?.isProtected) return;
+
     editor.commands.setNodeSelection(currentNodePos);
     const { $anchor } = editor.state.selection;
     const selectedNode =
@@ -57,6 +59,8 @@ export function ContentMenu(props: ContentMenuProps) {
   }
 
   function deleteCurrentNode() {
+    if (currentNode?.attrs?.isProtected) return;
+
     editor
       .chain()
       .setMeta('hideDragHandle', true)
@@ -114,6 +118,8 @@ export function ContentMenu(props: ContentMenuProps) {
     };
   }, [editor, menuOpen]);
 
+  const isNodeLocked = !!currentNode?.attrs?.isProtected;
+
   return (
     <DragHandle
       pluginKey="ContentMenu"
@@ -148,7 +154,12 @@ export function ContentMenu(props: ContentMenuProps) {
                   <BaseButton
                     variant="ghost"
                     size="icon"
-                    className="mly:relative mly:z-1 mly:size-5! mly:cursor-grab mly:text-gray-500 mly:hover:text-black"
+                    className={cn(
+                      'mly:relative mly:z-1 mly:size-5! mly:text-gray-500 mly:hover:text-black',
+                      isNodeLocked
+                        ? 'mly:cursor-default mly:opacity-50'
+                        : 'mly:cursor-grab'
+                    )}
                     onClick={(e) => {
                       e.preventDefault();
                       setMenuOpen(true);
@@ -156,10 +167,16 @@ export function ContentMenu(props: ContentMenuProps) {
                     }}
                     type="button"
                   >
-                    <GripVertical className="mly:size-3.5 mly:shrink-0" />
+                    {isNodeLocked ? (
+                      <LockIcon className="mly:size-3.5 mly:shrink-0" />
+                    ) : (
+                      <GripVertical className="mly:size-3.5 mly:shrink-0" />
+                    )}
                   </BaseButton>
                 </TooltipTrigger>
-                <TooltipContent sideOffset={8}>Node actions</TooltipContent>
+                <TooltipContent sideOffset={8}>
+                  {isNodeLocked ? 'Protected block' : 'Node actions'}
+                </TooltipContent>
               </Tooltip>
               <PopoverTrigger className="mly:absolute mly:left-0 mly:top-0 mly:z-0 mly:h-5 mly:w-5" />
             </div>
@@ -170,22 +187,57 @@ export function ContentMenu(props: ContentMenuProps) {
               sideOffset={8}
               className="mly:flex mly:w-max mly:flex-col mly:rounded-md mly:p-1"
             >
-              <BaseButton
-                variant="ghost"
-                onClick={duplicateNode}
-                className="mly:h-auto mly:justify-start mly:gap-2 mly:rounded! mly:px-2 mly:py-1 mly:text-sm mly:font-normal"
-              >
-                <Copy className="mly:size-[15px] mly:shrink-0" />
-                Duplicate
-              </BaseButton>
-              <Divider type="horizontal" />
-              <BaseButton
-                onClick={deleteCurrentNode}
-                className="mly:h-auto mly:justify-start mly:gap-2 mly:rounded! mly:bg-red-100 mly:px-2 mly:py-1 mly:text-sm mly:font-normal mly:text-red-600 mly:hover:bg-red-200 mly:focus:bg-red-200"
-              >
-                <Trash2 className="mly:size-[15px] mly:shrink-0" />
-                Delete
-              </BaseButton>
+              {isNodeLocked ? (
+                <>
+                  <div className="mly:flex mly:items-center mly:gap-2 mly:px-2 mly:py-1 mly:text-xs mly:text-gray-500">
+                    <LockIcon className="mly:size-3.5 mly:shrink-0" />
+                    Protected
+                  </div>
+                  <Divider type="horizontal" />
+                  <BaseButton
+                    variant="ghost"
+                    onClick={() => {
+                      editor.commands.toggleBlockProtection();
+                      setMenuOpen(false);
+                    }}
+                    className="mly:h-auto mly:justify-start mly:gap-2 mly:rounded! mly:px-2 mly:py-1 mly:text-sm mly:font-normal"
+                  >
+                    <LockOpenIcon className="mly:size-[15px] mly:shrink-0" />
+                    Unlock Block
+                  </BaseButton>
+                </>
+              ) : (
+                <>
+                  <BaseButton
+                    variant="ghost"
+                    onClick={duplicateNode}
+                    className="mly:h-auto mly:justify-start mly:gap-2 mly:rounded! mly:px-2 mly:py-1 mly:text-sm mly:font-normal"
+                  >
+                    <Copy className="mly:size-[15px] mly:shrink-0" />
+                    Duplicate
+                  </BaseButton>
+                  <Divider type="horizontal" />
+                  <BaseButton
+                    variant="ghost"
+                    onClick={() => {
+                      editor.commands.protectBlock();
+                      setMenuOpen(false);
+                    }}
+                    className="mly:h-auto mly:justify-start mly:gap-2 mly:rounded! mly:px-2 mly:py-1 mly:text-sm mly:font-normal"
+                  >
+                    <LockIcon className="mly:size-[15px] mly:shrink-0" />
+                    Protect Block
+                  </BaseButton>
+                  <Divider type="horizontal" />
+                  <BaseButton
+                    onClick={deleteCurrentNode}
+                    className="mly:h-auto mly:justify-start mly:gap-2 mly:rounded! mly:bg-red-100 mly:px-2 mly:py-1 mly:text-sm mly:font-normal mly:text-red-600 mly:hover:bg-red-200 mly:focus:bg-red-200"
+                  >
+                    <Trash2 className="mly:size-[15px] mly:shrink-0" />
+                    Delete
+                  </BaseButton>
+                </>
+              )}
             </PopoverContent>
           </Popover>
         </div>

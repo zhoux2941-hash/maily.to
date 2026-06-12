@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm install:*)",
+      "Bash(npx tsc:*)",
+      "Bash(pnpm exec:*)",
+      "Bash(pnpm --filter @maily-to/core exec tsc --noEmit)",
+      "Bash(pnpm --filter @maily-to/core build)",
+      "Bash(pnpm test:*)",
+      "Bash(pnpm -w run test)",
+      "Bash(pnpm --filter @maily-to/render test)"
+    ]
+  }
+}

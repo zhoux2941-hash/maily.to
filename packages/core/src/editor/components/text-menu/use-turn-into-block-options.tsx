@@ -1,4 +1,5 @@
 import { Editor, useEditorState } from '@tiptap/react';
+import { isProtectedNodeActive } from '@/editor/utils/is-protected-node';
 import {
   FootprintsIcon,
   Heading1Icon,
@@ -33,7 +34,9 @@ export type TurnIntoOptions = Array<
 export function useTurnIntoBlockOptions(editor: Editor) {
   return useEditorState({
     editor,
-    selector: ({ editor }): TurnIntoOptions => [
+    selector: ({ editor }): TurnIntoOptions => {
+      const locked = isProtectedNodeActive(editor);
+      return [
       {
         type: 'category',
         label: 'Hierarchy',
@@ -44,7 +47,7 @@ export function useTurnIntoBlockOptions(editor: Editor) {
         onClick: () =>
           editor.chain().focus().liftListItem('listItem').setParagraph().run(),
         id: 'paragraph',
-        disabled: () => !editor.can().setParagraph(),
+        disabled: () => locked || !editor.can().setParagraph(),
         isActive: () =>
           editor.isActive('paragraph') &&
           !editor.isActive('orderedList') &&
@@ -63,7 +66,7 @@ export function useTurnIntoBlockOptions(editor: Editor) {
             .setHeading({ level: 1 })
             .run(),
         id: 'heading1',
-        disabled: () => !editor.can().setHeading({ level: 1 }),
+        disabled: () => locked || !editor.can().setHeading({ level: 1 }),
         isActive: () => editor.isActive('heading', { level: 1 }),
         label: 'Heading 1',
         type: 'option',
@@ -78,7 +81,7 @@ export function useTurnIntoBlockOptions(editor: Editor) {
             .setHeading({ level: 2 })
             .run(),
         id: 'heading2',
-        disabled: () => !editor.can().setHeading({ level: 2 }),
+        disabled: () => locked || !editor.can().setHeading({ level: 2 }),
         isActive: () => editor.isActive('heading', { level: 2 }),
         label: 'Heading 2',
         type: 'option',
@@ -93,7 +96,7 @@ export function useTurnIntoBlockOptions(editor: Editor) {
             .setHeading({ level: 3 })
             .run(),
         id: 'heading3',
-        disabled: () => !editor.can().setHeading({ level: 3 }),
+        disabled: () => locked || !editor.can().setHeading({ level: 3 }),
         isActive: () => editor.isActive('heading', { level: 3 }),
         label: 'Heading 3',
         type: 'option',
@@ -106,7 +109,7 @@ export function useTurnIntoBlockOptions(editor: Editor) {
         onClick: () => {
           editor.chain().focus().liftListItem('listItem').setFooter().run();
         },
-        disabled: () => !editor.can().setFooter(),
+        disabled: () => locked || !editor.can().setFooter(),
         isActive: () => editor.isActive('footer'),
       },
       {
@@ -118,7 +121,7 @@ export function useTurnIntoBlockOptions(editor: Editor) {
         icon: ListIcon,
         onClick: () => editor.chain().focus().toggleBulletList().run(),
         id: 'bulletList',
-        disabled: () => !editor.can().toggleBulletList(),
+        disabled: () => locked || !editor.can().toggleBulletList(),
         isActive: () => editor.isActive('bulletList'),
         label: 'Bullet list',
         type: 'option',
@@ -127,11 +130,12 @@ export function useTurnIntoBlockOptions(editor: Editor) {
         icon: ListOrderedIcon,
         onClick: () => editor.chain().focus().toggleOrderedList().run(),
         id: 'orderedList',
-        disabled: () => !editor.can().toggleOrderedList(),
+        disabled: () => locked || !editor.can().toggleOrderedList(),
         isActive: () => editor.isActive('orderedList'),
         label: 'Numbered list',
         type: 'option',
       },
-    ],
+    ];
+  },
   });
 }

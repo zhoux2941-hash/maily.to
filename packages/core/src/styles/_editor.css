@@ -193,6 +193,17 @@
   background: rgba(35, 131, 226, 0.14);
 }
 
+/* Protected blocks — visual indicator */
+.mly-protected-block {
+  position: relative;
+  outline: 2px dashed rgba(99, 102, 241, 0.35);
+  outline-offset: 2px;
+}
+
+.mly-protected-block .mly-protected-block {
+  outline: none;
+}
+
 #mly-editor .ProseMirror {
   position: relative;
   word-wrap: break-word;
