@@ -6,11 +6,11 @@ export async function render(
   content: JSONContent,
   config?: MailyConfig & RenderOptions
 ): Promise<string> {
-  const { theme, preview, ...rest } = config || {};
+  const { theme, preview, locale, ...rest } = config || {};
 
   const maily = new Maily(content);
   maily.setPreviewText(preview);
-  maily.setTheme(theme || {});
+  maily.setTheme(theme || {}, locale);
 
   return maily.render(rest);
 }

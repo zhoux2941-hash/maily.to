@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Editor } from '@maily-to/core';
 import { cn } from '~/lib/classname';
 import defaultEmailJSON from '~/lib/default-editor-json.json';
@@ -6,12 +6,14 @@ import {
   ALargeSmallIcon,
   AlignHorizontalSpaceAroundIcon,
   AlignVerticalSpaceAroundIcon,
+  DownloadIcon,
   EyeIcon,
   Loader2Icon,
   MenuIcon,
   RectangleHorizontalIcon,
   RotateCwIcon,
   SquareRoundCornerIcon,
+  UploadIcon,
   type LucideIcon,
 } from 'lucide-react';
 import { ColorPicker } from '~/components/skeleton/color-picker';
@@ -26,6 +28,17 @@ import {
   type EditorThemeOptions,
   type FallbackFont,
   type FontFormat,
+  type TemplateThemeConfig,
+  type ThemeValueSource,
+  type DeepProvenance,
+  resolveTemplateTheme,
+  getPresetTheme,
+  listPresets,
+  getPreset,
+  migrateLegacyTheme,
+  getProvenanceSource,
+  removeOverride,
+  type ResolvedTheme,
 } from '@maily-to/shared';
 import type { Editor as TiptapEditor } from '@tiptap/core';
 import { useMutation } from '@tanstack/react-query';
@@ -40,39 +53,140 @@ export function clientLoader(args: Route.ClientLoaderArgs) {
   const searchParams = new URL(args.request.url).searchParams;
   const theme = searchParams.get(THEME_KEY);
   if (!theme) {
-    return { theme: DEFAULT_EDITOR_THEME };
+    return {
+      themeConfig: { overrides: {} } as TemplateThemeConfig,
+    };
   }
 
-  const themeOptions = JSON.parse(Base64.decode(theme)) as EditorThemeOptions;
-  if (themeOptions.font?.webFont) {
-    loadFont(themeOptions.font);
-  }
+  try {
+    const parsed = JSON.parse(Base64.decode(theme));
+    // Auto-migrate legacy flat format to new TemplateThemeConfig
+    const themeConfig = migrateLegacyTheme(parsed);
 
-  return { theme: themeOptions };
+    if (themeConfig.overrides?.font?.webFont) {
+      loadFont(themeConfig.overrides.font);
+    }
+
+    return { themeConfig };
+  } catch {
+    return {
+      themeConfig: { overrides: {} } as TemplateThemeConfig,
+    };
+  }
 }
 
 export default function SkeletonEditor(props: Route.ComponentProps) {
   const { loaderData } = props;
-  const [editorTheme, setEditorTheme] = useState<EditorThemeOptions>(
-    loaderData.theme
+  const [themeConfig, setThemeConfig] = useState<TemplateThemeConfig>(
+    loaderData.themeConfig
   );
   const editorRef = useRef<TiptapEditor | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Resolve the full theme from the config
+  const { resolved, provenance } = useMemo<ResolvedTheme>(() => {
+    return resolveTemplateTheme(
+      themeConfig,
+      getPresetTheme,
+      undefined,
+      DEFAULT_EDITOR_THEME
+    );
+  }, [themeConfig]);
+
+  // Persist to URL on every change
   useEffect(() => {
-    const base64 = Base64.encodeURI(JSON.stringify(editorTheme));
+    const base64 = Base64.encodeURI(JSON.stringify(themeConfig));
     window.history.replaceState(
       {},
       '',
       `?${THEME_KEY}=${encodeURIComponent(base64)}`
     );
-  }, [editorTheme]);
+  }, [themeConfig]);
+
+  // Helper: update a single section of overrides
+  const setOverride = useCallback(
+    <K extends keyof EditorThemeOptions>(
+      section: K,
+      value: EditorThemeOptions[K]
+    ) => {
+      setThemeConfig((prev) => ({
+        ...prev,
+        overrides: {
+          ...prev.overrides,
+          [section]: value,
+        },
+      }));
+    },
+    []
+  );
+
+  // Helper: reset a specific path to preset/default (remove from overrides)
+  const resetOverride = useCallback((path: string) => {
+    setThemeConfig((prev) => ({
+      ...prev,
+      overrides: removeOverride(prev.overrides, path),
+    }));
+  }, []);
+
+  // Preset selection
+  const handlePresetChange = useCallback((presetId: string | null) => {
+    setThemeConfig((prev) => {
+      const next = { ...prev, overrides: { ...prev.overrides } };
+      if (presetId) {
+        next.presetId = presetId;
+      } else {
+        delete next.presetId;
+      }
+      return next;
+    });
+  }, []);
+
+  // File export
+  const handleExportTheme = useCallback(() => {
+    const json = JSON.stringify(themeConfig, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `theme-${themeConfig.presetId || 'custom'}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success('Theme exported successfully');
+  }, [themeConfig]);
+
+  // File import
+  const handleImportTheme = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        try {
+          const parsed = JSON.parse(event.target?.result as string);
+          const config = migrateLegacyTheme(parsed);
+          setThemeConfig(config);
+          toast.success('Theme imported successfully');
+        } catch {
+          toast.error('Invalid theme file');
+        }
+      };
+      reader.readAsText(file);
+
+      // Reset input so the same file can be re-imported
+      e.target.value = '';
+    },
+    []
+  );
 
   const { mutateAsync: previewEmail, isPending } = useMutation({
     mutationFn: async () => {
       const json = editorRef.current?.getJSON();
       return httpPost<{ html: string }>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
-        theme: editorTheme,
+        theme: themeConfig,
       });
     },
     onSuccess: (data) => {
@@ -96,10 +210,12 @@ export default function SkeletonEditor(props: Route.ComponentProps) {
     },
   });
 
+  const presets = useMemo(() => listPresets(), []);
+
   return (
     <div
       className="flex h-screen w-screen"
-      style={getMailyCssVariables(editorTheme)}
+      style={getMailyCssVariables(resolved as EditorThemeOptions)}
     >
       <div className="grow">
         <div className="flex items-center border-b px-10 py-4">
@@ -142,50 +258,165 @@ export default function SkeletonEditor(props: Route.ComponentProps) {
           </Suspense>
         </div>
       </div>
-      <div className="w-xs space-y-10 border-l border-gray-200 px-6 pt-20">
+      <div className="w-xs space-y-10 border-l border-gray-200 px-6 pt-6 overflow-y-auto">
+        {/* ── Preset & Import/Export Section ── */}
+        <div className="space-y-3">
+          <h3 className="text-sm font-medium">Theme Preset</h3>
+
+          <SelectNative
+            value={themeConfig.presetId ?? ''}
+            onChange={(e) =>
+              handlePresetChange(e.target.value || null)
+            }
+            className="h-[30px] w-full rounded-md border border-gray-200 text-sm"
+          >
+            <option value="">None (custom)</option>
+            {presets.map((preset) => (
+              <option key={preset.id} value={preset.id}>
+                {preset.name}
+              </option>
+            ))}
+          </SelectNative>
+
+          {themeConfig.presetId && (
+            <p className="text-xs text-gray-500">
+              {getPreset(themeConfig.presetId)?.description}
+            </p>
+          )}
+
+          <div className="flex gap-2">
+            <button
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-gray-200 px-3 py-1.5 text-xs hover:bg-gray-50"
+              onClick={handleExportTheme}
+            >
+              <DownloadIcon className="size-3" />
+              Export JSON
+            </button>
+            <button
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-gray-200 px-3 py-1.5 text-xs hover:bg-gray-50"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <UploadIcon className="size-3" />
+              Import JSON
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json"
+              className="hidden"
+              onChange={handleImportTheme}
+            />
+          </div>
+        </div>
+
         <TypographySettings
-          fontTheme={editorTheme.font}
-          setFontTheme={(fontTheme) =>
-            setEditorTheme({ ...editorTheme, font: fontTheme })
-          }
+          fontTheme={resolved.font}
+          setFontTheme={(fontTheme) => setOverride('font', fontTheme)}
+          provenance={provenance}
+          onReset={resetOverride}
         />
 
         <LayoutSettings
-          containerTheme={editorTheme.container}
+          containerTheme={resolved.container}
           setContainerTheme={(containerTheme) =>
-            setEditorTheme({ ...editorTheme, container: containerTheme })
+            setOverride('container', containerTheme)
           }
-          bodyTheme={editorTheme.body}
-          setBodyTheme={(bodyTheme) =>
-            setEditorTheme({ ...editorTheme, body: bodyTheme })
-          }
+          bodyTheme={resolved.body}
+          setBodyTheme={(bodyTheme) => setOverride('body', bodyTheme)}
+          provenance={provenance}
+          onReset={resetOverride}
         />
         <ButtonSettings
-          buttonTheme={editorTheme.button}
-          setButtonTheme={(buttonTheme) =>
-            setEditorTheme({ ...editorTheme, button: buttonTheme })
-          }
+          buttonTheme={resolved.button}
+          setButtonTheme={(buttonTheme) => setOverride('button', buttonTheme)}
+          provenance={provenance}
+          onReset={resetOverride}
         />
         <LinkSettings
-          linkTheme={editorTheme.link}
-          setLinkTheme={(linkTheme) =>
-            setEditorTheme({ ...editorTheme, link: linkTheme })
-          }
+          linkTheme={resolved.link}
+          setLinkTheme={(linkTheme) => setOverride('link', linkTheme)}
+          provenance={provenance}
+          onReset={resetOverride}
         />
       </div>
     </div>
   );
 }
 
+// ─── Provenance Badge ─────────────────────────────────────────────────────
+
+const SOURCE_STYLES: Record<
+  ThemeValueSource,
+  { label: string; color: string; bg: string }
+> = {
+  defaults: { label: 'default', color: 'text-gray-400', bg: 'bg-gray-100' },
+  preset: { label: 'preset', color: 'text-blue-600', bg: 'bg-blue-50' },
+  template: { label: 'local', color: 'text-amber-600', bg: 'bg-amber-50' },
+  locale: { label: 'locale', color: 'text-emerald-600', bg: 'bg-emerald-50' },
+};
+
+function ProvenanceBadge({
+  source,
+  onReset,
+}: {
+  source?: ThemeValueSource;
+  onReset?: () => void;
+}) {
+  const src = source ?? 'defaults';
+  const style = SOURCE_STYLES[src];
+  const isLocal = src === 'template' || src === 'locale';
+
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span
+        className={cn(
+          'inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] leading-none font-medium',
+          style.bg,
+          style.color
+        )}
+      >
+        <span
+          className={cn(
+            'inline-block size-1.5 rounded-full',
+            src === 'preset'
+              ? 'bg-blue-500'
+              : src === 'template'
+                ? 'bg-amber-500'
+                : src === 'locale'
+                  ? 'bg-emerald-500'
+                  : 'bg-gray-400'
+          )}
+        />
+        {style.label}
+      </span>
+      {isLocal && onReset && (
+        <button
+          className="text-[10px] text-gray-400 hover:text-gray-600 underline"
+          onClick={onReset}
+          title="Reset to preset value"
+        >
+          reset
+        </button>
+      )}
+    </span>
+  );
+}
+
+// ─── Typography Settings ──────────────────────────────────────────────────
+
 type TypographySettingsProps = {
   fontTheme: EditorThemeOptions['font'];
   setFontTheme: (fontTheme: EditorThemeOptions['font']) => void;
+  provenance: DeepProvenance<any>;
+  onReset: (path: string) => void;
 };
 
 const loadedFonts: Set<string> = new Set();
 
 function TypographySettings(props: TypographySettingsProps) {
-  const { fontTheme, setFontTheme } = props;
+  const { fontTheme, setFontTheme, provenance, onReset } = props;
+
+  const fontSource = getProvenanceSource(provenance, 'font.fontFamily');
 
   const fonts: {
     fontFamily: string;
@@ -258,8 +489,12 @@ function TypographySettings(props: TypographySettingsProps) {
 
       <div className="mt-2 space-y-2">
         <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
+          <div className="flex w-25 shrink-0 items-center justify-between text-sm">
             <label>Font</label>
+            <ProvenanceBadge
+              source={fontSource}
+              onReset={() => onReset('font')}
+            />
           </div>
 
           <Select
@@ -328,15 +563,26 @@ function TypographySettings(props: TypographySettingsProps) {
   );
 }
 
+// ─── Layout Settings ──────────────────────────────────────────────────────
+
 type LayoutSettingsProps = {
   containerTheme: EditorThemeOptions['container'];
   setContainerTheme: (containerTheme: EditorThemeOptions['container']) => void;
   bodyTheme: EditorThemeOptions['body'];
   setBodyTheme: (bodyTheme: EditorThemeOptions['body']) => void;
+  provenance: DeepProvenance<any>;
+  onReset: (path: string) => void;
 };
 
 function LayoutSettings(props: LayoutSettingsProps) {
-  const { containerTheme, setContainerTheme, bodyTheme, setBodyTheme } = props;
+  const {
+    containerTheme,
+    setContainerTheme,
+    bodyTheme,
+    setBodyTheme,
+    provenance,
+    onReset,
+  } = props;
 
   const bodyPaddingTop = parseInt(String(bodyTheme?.paddingTop ?? '0'));
   const bodyPaddingRight = parseInt(String(bodyTheme?.paddingRight ?? '0'));
@@ -353,8 +599,12 @@ function LayoutSettings(props: LayoutSettingsProps) {
 
       <div className="mt-2 space-y-2">
         <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
+          <div className="flex w-25 shrink-0 items-center justify-between text-sm">
             <label>Body</label>
+            <ProvenanceBadge
+              source={getProvenanceSource(provenance, 'body.backgroundColor')}
+              onReset={() => onReset('body.backgroundColor')}
+            />
           </div>
 
           <ColorInput
@@ -365,8 +615,17 @@ function LayoutSettings(props: LayoutSettingsProps) {
           />
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
+          <div className="flex w-25 shrink-0 items-center justify-between text-sm">
             <label>Padding</label>
+            <ProvenanceBadge
+              source={getProvenanceSource(provenance, 'container.paddingTop')}
+              onReset={() => {
+                onReset('container.paddingTop');
+                onReset('container.paddingBottom');
+                onReset('container.paddingRight');
+                onReset('container.paddingLeft');
+              }}
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -397,8 +656,17 @@ function LayoutSettings(props: LayoutSettingsProps) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
+          <div className="flex w-25 shrink-0 items-center justify-between text-sm">
             <label>Gutter</label>
+            <ProvenanceBadge
+              source={getProvenanceSource(provenance, 'body.paddingTop')}
+              onReset={() => {
+                onReset('body.paddingTop');
+                onReset('body.paddingBottom');
+                onReset('body.paddingRight');
+                onReset('body.paddingLeft');
+              }}
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -430,8 +698,15 @@ function LayoutSettings(props: LayoutSettingsProps) {
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
+          <div className="flex w-25 shrink-0 items-center justify-between text-sm">
             <label>Container</label>
+            <ProvenanceBadge
+              source={getProvenanceSource(
+                provenance,
+                'container.backgroundColor'
+              )}
+              onReset={() => onReset('container.backgroundColor')}
+            />
           </div>
 
           <ColorInput
@@ -443,8 +718,12 @@ function LayoutSettings(props: LayoutSettingsProps) {
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
+          <div className="flex w-25 shrink-0 items-center justify-between text-sm">
             <label>Radius</label>
+            <ProvenanceBadge
+              source={getProvenanceSource(provenance, 'container.borderRadius')}
+              onReset={() => onReset('container.borderRadius')}
+            />
           </div>
 
           <NumberInput
@@ -459,8 +738,12 @@ function LayoutSettings(props: LayoutSettingsProps) {
           />
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
+          <div className="flex w-25 shrink-0 items-center justify-between text-sm">
             <label>Border Width</label>
+            <ProvenanceBadge
+              source={getProvenanceSource(provenance, 'container.borderWidth')}
+              onReset={() => onReset('container.borderWidth')}
+            />
           </div>
 
           <NumberInput
@@ -475,8 +758,12 @@ function LayoutSettings(props: LayoutSettingsProps) {
           />
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
+          <div className="flex w-25 shrink-0 items-center justify-between text-sm">
             <label>Border Color</label>
+            <ProvenanceBadge
+              source={getProvenanceSource(provenance, 'container.borderColor')}
+              onReset={() => onReset('container.borderColor')}
+            />
           </div>
 
           <ColorInput
@@ -491,13 +778,17 @@ function LayoutSettings(props: LayoutSettingsProps) {
   );
 }
 
+// ─── Button Settings ──────────────────────────────────────────────────────
+
 type ButtonSettingsProps = {
   buttonTheme: EditorThemeOptions['button'];
   setButtonTheme: (buttonTheme: EditorThemeOptions['button']) => void;
+  provenance: DeepProvenance<any>;
+  onReset: (path: string) => void;
 };
 
 function ButtonSettings(props: ButtonSettingsProps) {
-  const { buttonTheme, setButtonTheme } = props;
+  const { buttonTheme, setButtonTheme, provenance, onReset } = props;
 
   const sizes: Record<string, { paddingX: number; paddingY: number }> = useMemo(
     () => ({
@@ -534,8 +825,15 @@ function ButtonSettings(props: ButtonSettingsProps) {
 
       <div className="mt-2 space-y-2">
         <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
+          <div className="flex w-25 shrink-0 items-center justify-between text-sm">
             <label>Background</label>
+            <ProvenanceBadge
+              source={getProvenanceSource(
+                provenance,
+                'button.backgroundColor'
+              )}
+              onReset={() => onReset('button.backgroundColor')}
+            />
           </div>
 
           <ColorInput
@@ -546,8 +844,12 @@ function ButtonSettings(props: ButtonSettingsProps) {
           />
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
+          <div className="flex w-25 shrink-0 items-center justify-between text-sm">
             <label>Text</label>
+            <ProvenanceBadge
+              source={getProvenanceSource(provenance, 'button.color')}
+              onReset={() => onReset('button.color')}
+            />
           </div>
 
           <ColorInput
@@ -558,8 +860,17 @@ function ButtonSettings(props: ButtonSettingsProps) {
           />
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
+          <div className="flex w-25 shrink-0 items-center justify-between text-sm">
             <label>Size</label>
+            <ProvenanceBadge
+              source={getProvenanceSource(provenance, 'button.paddingTop')}
+              onReset={() => {
+                onReset('button.paddingTop');
+                onReset('button.paddingRight');
+                onReset('button.paddingBottom');
+                onReset('button.paddingLeft');
+              }}
+            />
           </div>
 
           <Select
@@ -586,13 +897,17 @@ function ButtonSettings(props: ButtonSettingsProps) {
   );
 }
 
+// ─── Link Settings ────────────────────────────────────────────────────────
+
 type LinkSettingsProps = {
   linkTheme: EditorThemeOptions['link'];
   setLinkTheme: (linkTheme: EditorThemeOptions['link']) => void;
+  provenance: DeepProvenance<any>;
+  onReset: (path: string) => void;
 };
 
 function LinkSettings(props: LinkSettingsProps) {
-  const { linkTheme, setLinkTheme } = props;
+  const { linkTheme, setLinkTheme, provenance, onReset } = props;
 
   return (
     <div>
@@ -600,8 +915,12 @@ function LinkSettings(props: LinkSettingsProps) {
 
       <div className="mt-2 space-y-2">
         <div className="flex items-center gap-2">
-          <div className="w-25 shrink-0 grow text-sm">
+          <div className="flex w-25 shrink-0 items-center justify-between text-sm">
             <label>Color</label>
+            <ProvenanceBadge
+              source={getProvenanceSource(provenance, 'link.color')}
+              onReset={() => onReset('link.color')}
+            />
           </div>
 
           <ColorInput
@@ -613,6 +932,8 @@ function LinkSettings(props: LinkSettingsProps) {
     </div>
   );
 }
+
+// ─── Shared UI Components ─────────────────────────────────────────────────
 
 type NumberInputProps = {
   value: number;

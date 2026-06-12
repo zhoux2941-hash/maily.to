@@ -28,11 +28,15 @@ import juice from 'juice';
 import type {
   FontProps,
   RendererThemeOptions as ThemeOptions,
+  TemplateThemeConfig,
 } from '@maily-to/shared';
 import {
   DEFAULT_RENDERER_THEME as DEFAULT_THEME,
   DEFAULT_FONT,
   DEFAULT_LINK_TEXT_COLOR,
+  isTemplateThemeConfig,
+  resolveTemplateTheme,
+  getPresetTheme,
 } from '@maily-to/shared';
 import { Preheader } from './preheader';
 
@@ -133,7 +137,12 @@ export interface MailyConfig {
    * });
    * ```
    */
-  theme?: Partial<ThemeOptions>;
+  theme?: Partial<ThemeOptions> | TemplateThemeConfig;
+  /**
+   * Optional locale code (e.g. "en", "fr") to apply locale-specific
+   * theme overrides when using a TemplateThemeConfig.
+   */
+  locale?: string;
 }
 
 const CODE_FONT_FAMILY =
@@ -265,11 +274,26 @@ export class Maily {
     this.config.preview = preview;
   }
 
-  setTheme(theme: Partial<ThemeOptions>) {
-    this.config.theme = deepMerge(
-      this.config.theme || DEFAULT_THEME,
-      theme
-    ) as ThemeOptions;
+  setTheme(theme: Partial<ThemeOptions> | TemplateThemeConfig, locale?: string) {
+    if (isTemplateThemeConfig(theme)) {
+      // New inheritable format — resolve through the layer chain
+      const { resolved } = resolveTemplateTheme(
+        theme,
+        getPresetTheme,
+        locale,
+        DEFAULT_THEME
+      );
+      this.config.theme = deepMerge(
+        DEFAULT_THEME,
+        resolved
+      ) as ThemeOptions;
+    } else {
+      // Legacy flat format — backward compatible single deep merge
+      this.config.theme = deepMerge(
+        this.config.theme || DEFAULT_THEME,
+        theme
+      ) as ThemeOptions;
+    }
   }
 
   setVariableFormatter(formatter: VariableFormatter) {

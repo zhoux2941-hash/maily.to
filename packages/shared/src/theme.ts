@@ -235,3 +235,75 @@ export const DEFAULT_EDITOR_THEME: EditorThemeOptions = {
   },
   font: DEFAULT_FONT,
 };
+
+// ─── Inheritable Theme Types ───────────────────────────────────────────────
+
+/**
+ * Where a resolved theme value originated from.
+ */
+export type ThemeValueSource = 'defaults' | 'preset' | 'template' | 'locale';
+
+/**
+ * A named, reusable theme preset that templates can inherit from.
+ */
+export interface ThemePreset {
+  id: string;
+  name: string;
+  description?: string;
+  theme: Partial<EditorThemeOptions & RendererThemeOptions>;
+}
+
+/**
+ * The theme configuration stored on a template.
+ * References an optional preset and stores only local overrides.
+ */
+export interface TemplateThemeConfig {
+  /** Optional preset to inherit from. Absent for legacy templates. */
+  presetId?: string;
+  /** Fields the template explicitly overrides (sparse). */
+  overrides: Partial<EditorThemeOptions & RendererThemeOptions>;
+  /** Per-locale overrides, keyed by locale code (e.g. "en", "fr"). */
+  localeOverrides?: Record<
+    string,
+    Partial<EditorThemeOptions & RendererThemeOptions>
+  >;
+}
+
+/**
+ * Recursive provenance map — mirrors the theme structure,
+ * with each leaf replaced by a ThemeValueSource indicating where it came from.
+ */
+export type DeepProvenance<T> = {
+  [K in keyof T]?: T[K] extends object
+    ? DeepProvenance<T[K]>
+    : ThemeValueSource;
+};
+
+/**
+ * The fully resolved theme after merging all inheritance layers.
+ */
+export interface ResolvedTheme {
+  /** The merged theme values, ready to be consumed by editor or renderer. */
+  resolved: EditorThemeOptions & Partial<RendererThemeOptions>;
+  /** Provenance map: for each leaf, which layer it came from. */
+  provenance: DeepProvenance<EditorThemeOptions & RendererThemeOptions>;
+}
+
+/**
+ * Type guard: check if a value is a TemplateThemeConfig (new format)
+ * vs a legacy flat EditorThemeOptions.
+ */
+export function isTemplateThemeConfig(
+  value: unknown
+): value is TemplateThemeConfig {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'overrides' in value &&
+    !('container' in value) &&
+    !('body' in value) &&
+    !('button' in value) &&
+    !('link' in value) &&
+    !('font' in value)
+  );
+}
