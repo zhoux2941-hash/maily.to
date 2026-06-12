@@ -2,7 +2,7 @@ import { deleteNode } from '@/editor/utils/delete-node';
 import { isTextSelected } from '@/editor/utils/is-text-selected';
 import { BubbleMenu, findChildren } from '@tiptap/react';
 import { ChevronUp, Trash } from 'lucide-react';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { sticky } from 'tippy.js';
 import { getRenderContainer } from '../../utils/get-render-container';
 import { AlignmentSwitch } from '../alignment-switch';
@@ -13,6 +13,7 @@ import { BorderColor } from '../icons/border-color';
 import { MarginIcon } from '../icons/margin-icon';
 import { PaddingIcon } from '../icons/padding-icon';
 import { Popover, PopoverContent, PopoverTrigger } from '../popover';
+import { SnippetSavePopover } from '../snippet-menu/snippet-save-popover';
 import { ShowPopover } from '../show-popover';
 import { EditorBubbleMenuProps } from '../text-menu/text-bubble-menu';
 import { ColorPicker } from '../ui/color-picker';
@@ -234,6 +235,21 @@ export function SectionBubbleMenu(props: EditorBubbleMenuProps) {
             className="mly:rounded-full mly:border-[1.5px] mly:border-white mly:shadow"
           />
         </div>
+
+        <Divider />
+
+        {/* Save as Snippet */}
+        {(() => {
+          const sectionNode = getClosestNodeByName(editor, 'section');
+          const sectionJson = sectionNode?.node?.toJSON();
+          if (!sectionJson) return null;
+          return (
+            <SnippetSavePopover
+              editor={editor}
+              sectionContent={sectionJson}
+            />
+          );
+        })()}
 
         <Divider />
 

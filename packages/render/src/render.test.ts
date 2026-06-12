@@ -555,4 +555,141 @@ describe('render', () => {
       expect(result).toBe('Order #ORD-789 for Alice Smith');
     });
   });
+
+  describe('namespaced variables', () => {
+    it('should resolve namespaced variables from flat payload', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'variable',
+                attrs: { id: 'order.user_name', fallback: 'Guest' },
+              },
+            ],
+          },
+        ],
+      };
+
+      const maily = new Maily(content);
+      maily.setShouldReplaceVariableValues(true);
+      maily.setVariableValue('order.user_name', 'John');
+      const result = await maily.render({ plainText: true });
+      expect(result).toBe('John');
+    });
+
+    it('should resolve namespaced variables from nested payload object', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'variable',
+                attrs: { id: 'order.user_name', fallback: 'Guest' },
+              },
+            ],
+          },
+        ],
+      };
+
+      const maily = new Maily(content);
+      maily.setShouldReplaceVariableValues(true);
+      maily.setPayloadValue('order', { user_name: 'Jane' });
+      const result = await maily.render({ plainText: true });
+      expect(result).toBe('Jane');
+    });
+
+    it('should resolve namespaced repeat each', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'repeat',
+            attrs: { each: 'order.items' },
+            content: [
+              {
+                type: 'paragraph',
+                content: [
+                  {
+                    type: 'variable',
+                    attrs: { id: 'name', fallback: 'item' },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+
+      const maily = new Maily(content);
+      maily.setShouldReplaceVariableValues(true);
+      maily.setPayloadValue('order.items', [
+        { name: 'Apple' },
+        { name: 'Banana' },
+      ]);
+      const result = await maily.render({ plainText: true });
+      expect(result).toContain('Apple');
+      expect(result).toContain('Banana');
+    });
+
+    it('should resolve namespaced showIfKey', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'section',
+            attrs: { showIfKey: 'billing.show_premium' },
+            content: [
+              {
+                type: 'paragraph',
+                content: [{ type: 'text', text: 'Premium content' }],
+              },
+            ],
+          },
+        ],
+      };
+
+      // With show = true
+      const mailyShow = new Maily(content);
+      mailyShow.setPayloadValue('billing.show_premium', true);
+      const showResult = await mailyShow.render({ plainText: true });
+      expect(showResult).toContain('Premium content');
+
+      // With show = false
+      const mailyHide = new Maily(content);
+      mailyHide.setPayloadValue('billing.show_premium', false);
+      const hideResult = await mailyHide.render({ plainText: true });
+      expect(hideResult).not.toContain('Premium content');
+    });
+
+    it('should prefer flat key over nested path when both exist', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'variable',
+                attrs: { id: 'a.b', fallback: 'none' },
+              },
+            ],
+          },
+        ],
+      };
+
+      // Test that variableValues (flat string) takes priority over nested payload
+      const maily = new Maily(content);
+      maily.setShouldReplaceVariableValues(true);
+      maily.setVariableValue('a.b', 'from_flat');
+      // Also set nested payload — should be ignored because variableValue wins
+      maily.setPayloadValue('a', { b: 'from_nested' });
+      const result = await maily.render({ plainText: true });
+      expect(result).toBe('from_flat');
+    });
+  });
 });

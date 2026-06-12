@@ -1,4 +1,4 @@
-import { FootprintsIcon, Heading1 } from 'lucide-react';
+import { FootprintsIcon, Heading1, BookCopy } from 'lucide-react';
 import { button, linkCard } from '@/blocks/button';
 import { htmlCodeBlock } from '@/blocks/code';
 import { image, inlineImage, logo } from '@/blocks/image';
@@ -25,6 +25,7 @@ import {
   footerCommunityFeedbackCta,
   footerCompanySignature,
 } from '@/blocks/footers';
+import { snippetDialogEmitter } from '@/editor/utils/snippet-dialog-emitter';
 
 export const DEFAULT_SLASH_COMMANDS: BlockGroupItem[] = [
   {
@@ -50,6 +51,16 @@ export const DEFAULT_SLASH_COMMANDS: BlockGroupItem[] = [
       blockquote,
       footer,
       clearLine,
+      {
+        title: 'Insert Snippet',
+        description: 'Insert a saved snippet with optional namespace',
+        searchTerms: ['snippet', 'template', 'reusable', 'block', 'insert'],
+        icon: <BookCopy className="mly:h-4 mly:w-4" />,
+        command: ({ editor, range }) => {
+          editor.chain().focus().deleteRange(range).run();
+          snippetDialogEmitter.open();
+        },
+      },
     ],
   },
   {

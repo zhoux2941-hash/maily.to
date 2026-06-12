@@ -7,7 +7,7 @@ import {
 } from '@tiptap/core';
 import { EditorContent, JSONContent, useEditor } from '@tiptap/react';
 
-import { useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ColumnsBubbleMenu } from './components/column-menu/columns-bubble-menu';
 import { ContentMenu } from './components/content-menu';
 import { EditorMenuBar } from './components/editor-menu-bar';
@@ -16,6 +16,7 @@ import { ImageBubbleMenu } from './components/image-menu/image-bubble-menu';
 import { InlineImageBubbleMenu } from './components/inline-image-menu/inline-image-bubble-menu';
 import { RepeatBubbleMenu } from './components/repeat-menu/repeat-bubble-menu';
 import { SectionBubbleMenu } from './components/section-menu/section-bubble-menu';
+import { SnippetDialog } from './components/snippet-dialog';
 import { SpacerBubbleMenu } from './components/spacer-menu/spacer-bubble-menu';
 import { TextBubbleMenu } from './components/text-menu/text-bubble-menu';
 import { VariableBubbleMenu } from './components/variable-menu/variable-bubble-menu';
@@ -28,6 +29,7 @@ import {
 } from './provider';
 import { cn } from './utils/classname';
 import { replaceDeprecatedNode } from './utils/replace-deprecated';
+import { snippetDialogEmitter } from './utils/snippet-dialog-emitter';
 
 type ParitialMailContextType = Partial<MailyContextType>;
 
@@ -133,6 +135,20 @@ export function Editor(props: EditorProps) {
     return null;
   }
 
+  // Snippet dialog state
+  const [isSnippetDialogOpen, setIsSnippetDialogOpen] = useState(false);
+
+  // Listen for snippet dialog open events from slash commands
+  useEffect(() => {
+    return snippetDialogEmitter.subscribe(() => {
+      setIsSnippetDialogOpen(true);
+    });
+  }, []);
+
+  const closeSnippetDialog = useCallback(() => {
+    setIsSnippetDialogOpen(false);
+  }, []);
+
   return (
     <MailyProvider placeholderUrl={placeholderUrl}>
       <div
@@ -164,6 +180,13 @@ export function Editor(props: EditorProps) {
           <InlineImageBubbleMenu editor={editor} appendTo={menuContainerRef} />
         </div>
       </div>
+
+      <SnippetDialog
+        editor={editor}
+        open={isSnippetDialogOpen}
+        onClose={closeSnippetDialog}
+        templateContent={editor.getJSON()}
+      />
     </MailyProvider>
   );
 }

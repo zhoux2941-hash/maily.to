@@ -791,11 +791,20 @@ export class Maily {
       });
     }
 
+    const payloadValueResult =
+      typeof payloadValue === 'object'
+        ? this.resolvePayloadValue(payloadValue, linkWithoutProtocol)
+        : payloadValue;
+
+    const payloadMapResult =
+      this.payloadValues.has(linkWithoutProtocol)
+        ? this.payloadValues.get(linkWithoutProtocol)
+        : this.resolvePayloadValueFromMap(linkWithoutProtocol);
+
     return (
-      (typeof payloadValue === 'object'
-        ? payloadValue[linkWithoutProtocol]
-        : payloadValue) ??
+      payloadValueResult ??
       this.variableValues.get(linkWithoutProtocol) ??
+      payloadMapResult ??
       href
     );
   }
@@ -872,6 +881,51 @@ export class Maily {
     return <>{formattedVariable}</>;
   }
 
+  /**
+   * Resolve a payload value by key, supporting dot-separated paths for nested objects.
+   * Flat keys take priority over dot-path resolution for backward compatibility.
+   * e.g. "order.user_name" first checks `payloadValue["order.user_name"]`,
+   * then falls back to `payloadValue.order.user_name`.
+   */
+  private resolvePayloadValue(
+    payloadValue: Record<string, any>,
+    path: string
+  ): any {
+    // Flat key takes priority (backward compatible)
+    if (path in payloadValue) return payloadValue[path];
+
+    // Try dot-path resolution for nested objects
+    const parts = path.split('.');
+    if (parts.length < 2) return undefined;
+
+    let current: any = payloadValue;
+    for (const part of parts) {
+      if (current == null || typeof current !== 'object') return undefined;
+      current = current[part];
+    }
+    return current;
+  }
+
+  /**
+   * Try to resolve a dot-separated path from the payloadValues map.
+   * e.g. for "order.user_name", look up "order" in the map and then
+   * navigate into the nested object.
+   */
+  private resolvePayloadValueFromMap(path: string): any {
+    const parts = path.split('.');
+    if (parts.length < 2) return undefined;
+
+    const rootKey = parts[0];
+    if (!this.payloadValues.has(rootKey)) return undefined;
+
+    let current: any = this.payloadValues.get(rootKey);
+    for (let i = 1; i < parts.length; i++) {
+      if (current == null || typeof current !== 'object') return undefined;
+      current = current[parts[i]];
+    }
+    return current;
+  }
+
   getVariableValue(variable: string, fallback?: string, options?: NodeOptions) {
     const { payloadValue } = options || {};
 
@@ -883,11 +937,26 @@ export class Maily {
     // If `shouldReplaceVariableValues` is true, replace the variable values
     // Otherwise, just return the formatted variable
     if (this.shouldReplaceVariableValues) {
+      // Resolution chain:
+      // 1. Repeat context payloadValue (object from iteration)
+      // 2. Simple variableValues map (explicit string replacements)
+      // 3. Top-level payloadValues map (flat key, then dot-path)
+      // 4. Fallback
+      // 5. Formatted variable template string
+      const payloadValueResult =
+        typeof payloadValue === 'object'
+          ? this.resolvePayloadValue(payloadValue, variable)
+          : payloadValue;
+
+      const payloadMapResult =
+        this.payloadValues.has(variable)
+          ? this.payloadValues.get(variable)
+          : this.resolvePayloadValueFromMap(variable);
+
       formattedVariable =
-        (typeof payloadValue === 'object'
-          ? payloadValue[variable]
-          : payloadValue) ??
+        payloadValueResult ??
         this.variableValues.get(variable) ??
+        payloadMapResult ??
         fallback ??
         formattedVariable;
     }
@@ -1669,7 +1738,7 @@ export class Maily {
     let { payloadValue } = options || {};
     payloadValue = typeof payloadValue === 'object' ? payloadValue : {};
 
-    const values = this.payloadValues.get(each) ?? payloadValue[each] ?? [];
+    const values = this.payloadValues.get(each) ?? this.resolvePayloadValue(payloadValue, each) ?? [];
     if (!Array.isArray(values)) {
       throw new Error(`Payload value for each "${each}" is not an array`);
     }
@@ -1711,7 +1780,7 @@ export class Maily {
 
     let { payloadValue } = options || {};
     payloadValue = typeof payloadValue === 'object' ? payloadValue : {};
-    return !!(this.payloadValues.get(showIfKey) ?? payloadValue[showIfKey]);
+    return !!(this.payloadValues.get(showIfKey) ?? this.resolvePayloadValue(payloadValue, showIfKey));
   }
 
   htmlCodeBlock(node: JSONContent, options?: NodeOptions): JSX.Element {

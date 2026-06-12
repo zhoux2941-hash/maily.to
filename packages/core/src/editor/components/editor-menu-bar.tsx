@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Editor as EditorType } from '@tiptap/core';
 import {
   AlignCenter,
@@ -8,6 +8,7 @@ import {
   EraserIcon,
   ItalicIcon,
   LinkIcon,
+  ListChecks,
   SeparatorHorizontal,
   StrikethroughIcon,
   UnderlineIcon,
@@ -17,9 +18,10 @@ import { EditorProps } from '@/editor';
 
 import { BubbleMenuButton } from './bubble-menu-button';
 import { BubbleMenuItem } from './text-menu/text-bubble-menu';
+import { ValidationPanel } from './validation-panel';
 
 interface EditorMenuItem extends BubbleMenuItem {
-  group: 'alignment' | 'image' | 'mark' | 'custom' | 'email';
+  group: 'alignment' | 'image' | 'mark' | 'custom' | 'email' | 'tools';
 }
 
 type EditorMenuBarProps = {
@@ -29,6 +31,7 @@ type EditorMenuBarProps = {
 
 export const EditorMenuBar = (props: EditorMenuBarProps) => {
   const { editor, config } = props;
+  const [isValidationOpen, setIsValidationOpen] = useState(false);
 
   const items: EditorMenuItem[] = useMemo(
     () => [
@@ -141,21 +144,40 @@ export const EditorMenuBar = (props: EditorMenuBarProps) => {
   }
 
   return (
-    <div
-      className={`mly:flex mly:items-center mly:gap-3 ${config?.toolbarClassName}`}
-    >
-      {groups.map((group, index) => (
-        <div
-          key={index}
-          className="mly:flex mly:items-center mly:gap-1 mly:rounded-md mly:border mly:border-gray-200 mly:bg-white mly:p-1"
-        >
-          {items
-            .filter((item) => item.group === group)
-            .map((item, index) => (
-              <BubbleMenuButton key={index} {...item} />
-            ))}
+    <>
+      <div
+        className={`mly:flex mly:items-center mly:gap-3 ${config?.toolbarClassName}`}
+      >
+        {groups.map((group, index) => (
+          <div
+            key={index}
+            className="mly:flex mly:items-center mly:gap-1 mly:rounded-md mly:border mly:border-gray-200 mly:bg-white mly:p-1"
+          >
+            {items
+              .filter((item) => item.group === group)
+              .map((item, index) => (
+                <BubbleMenuButton key={index} {...item} />
+              ))}
+          </div>
+        ))}
+
+        {/* Variables validation button */}
+        <div className="mly:flex mly:items-center mly:gap-1 mly:rounded-md mly:border mly:border-gray-200 mly:bg-white mly:p-1">
+          <BubbleMenuButton
+            name="variables"
+            tooltip="View all template variables"
+            icon={ListChecks}
+            isActive={() => isValidationOpen}
+            command={() => setIsValidationOpen((prev) => !prev)}
+          />
         </div>
-      ))}
-    </div>
+      </div>
+
+      <ValidationPanel
+        editor={editor}
+        open={isValidationOpen}
+        onClose={() => setIsValidationOpen(false)}
+      />
+    </>
   );
 };
