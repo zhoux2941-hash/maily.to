@@ -3,8 +3,14 @@ import type { Route } from './+types/api.v1.emails.preview';
 import { serializeZodError } from '~/lib/errors';
 import { apiConfigCookie } from '~/lib/api-config.server';
 import { json } from '~/lib/response';
-import { render } from '@maily-to/render';
+import { Maily } from '@maily-to/render';
 import { Resend } from 'resend';
+
+const datasetSchema = z.object({
+  variableValues: z.record(z.string()).optional(),
+  payloadValues: z.record(z.any()).optional(),
+  linkValues: z.record(z.string()).optional(),
+});
 
 export async function action(args: Route.ActionArgs) {
   const { request } = args;
@@ -20,6 +26,7 @@ export async function action(args: Route.ActionArgs) {
     replyTo: z.string(),
     to: z.string().min(1, 'Please provide a valid email'),
     content: z.string().min(1, 'Please provide a content'),
+    dataset: datasetSchema.nullable().optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -41,11 +48,26 @@ export async function action(args: Route.ActionArgs) {
     );
   }
 
-  const { content, previewText, from, to, replyTo, subject } = bodyData;
+  const { content, previewText, from, to, replyTo, subject, dataset } =
+    bodyData;
   const jsonContent = JSON.parse(content);
-  const html = await render(jsonContent, {
-    preview: previewText,
-  });
+
+  const maily = new Maily(jsonContent);
+  maily.setPreviewText(previewText);
+
+  if (dataset) {
+    if (dataset.variableValues) {
+      maily.setVariableValues(dataset.variableValues);
+    }
+    if (dataset.payloadValues) {
+      maily.setPayloadValues(dataset.payloadValues);
+    }
+    if (dataset.linkValues) {
+      maily.setLinkValues(dataset.linkValues);
+    }
+  }
+
+  const html = await maily.render();
 
   const resend = new Resend(apiKey);
 

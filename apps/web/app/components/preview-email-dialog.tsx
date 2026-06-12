@@ -13,11 +13,13 @@ import { useState } from 'react';
 import { EmailPreviewIFrame } from './email-preview-iframe';
 import { EyeIcon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
+import type { SceneDataset } from '@maily-to/shared';
 
 type PreviewEmailDialogProps = {
   subject?: string;
   previewText?: string;
   editor: Editor | null;
+  activeDataset?: SceneDataset | null;
 };
 
 type PreviewEmailResponse = {
@@ -25,17 +27,27 @@ type PreviewEmailResponse = {
 };
 
 export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
-  const { subject = '', previewText = '', editor } = props;
+  const { subject = '', previewText = '', editor, activeDataset } = props;
 
   const [open, setOpen] = useState(false);
   const [html, setHtml] = useState('');
+  const [plainText, setPlainText] = useState(false);
 
   const { mutate, isPending } = useMutation({
     mutationFn: async () => {
       const json = editor?.getJSON();
+      const dataset = activeDataset
+        ? {
+            variableValues: activeDataset.variableValues,
+            payloadValues: activeDataset.payloadValues,
+            linkValues: activeDataset.linkValues,
+          }
+        : null;
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
         previewText,
+        dataset,
+        plainText,
       });
     },
     onSuccess: (data) => {
@@ -76,11 +88,50 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
       {open && (
         <DialogContent className="z-[99999] flex max-w-[620px] flex-col border-none bg-transparent p-0 shadow-none max-[680px]:h-full max-[680px]:border-0 max-[680px]:p-2">
           <DialogHeader className="sr-only">
-            <DialogTitle>Preview Email</DialogTitle>
+            <DialogTitle>
+              Preview Email
+              {activeDataset ? ` (${activeDataset.name})` : ''}
+            </DialogTitle>
             <DialogDescription>
               Preview of the email that end users will receive
             </DialogDescription>
           </DialogHeader>
+
+          {/* Dataset badge + plain text toggle */}
+          <div className="flex items-center justify-between px-1 pb-2">
+            <span className="text-xs text-gray-500">
+              {activeDataset
+                ? `Dataset: ${activeDataset.name}`
+                : 'No dataset (raw template)'}
+            </span>
+            <label className="flex cursor-pointer items-center gap-1.5 text-xs text-gray-500">
+              <input
+                checked={plainText}
+                className="accent-black"
+                type="checkbox"
+                onChange={(e) => {
+                  setPlainText(e.target.checked);
+                  // Re-render with new mode
+                  const json = editor?.getJSON();
+                  if (!json) return;
+                  const dataset = activeDataset
+                    ? {
+                        variableValues: activeDataset.variableValues,
+                        payloadValues: activeDataset.payloadValues,
+                        linkValues: activeDataset.linkValues,
+                      }
+                    : null;
+                  httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
+                    content: JSON.stringify(json),
+                    previewText,
+                    dataset,
+                    plainText: e.target.checked,
+                  }).then((data) => setHtml(data?.html));
+                }}
+              />
+              Plain text
+            </label>
+          </div>
 
           <div className="shadow-xs flex items-start gap-4 rounded-xl border border-gray-200 bg-white p-3">
             <div className="flex size-8 items-center justify-center rounded-full border border-gray-200 bg-white text-sm">

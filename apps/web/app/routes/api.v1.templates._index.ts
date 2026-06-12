@@ -41,9 +41,27 @@ export async function action(args: Route.ActionArgs) {
   }
 
   const { title, previewText, content } = data;
+
+  // Wrap in envelope if __maily_meta is absent
+  let parsedContent: any;
+  try {
+    parsedContent = JSON.parse(content);
+  } catch {
+    return json(
+      { errors: ['Invalid JSON content'], message: 'Invalid content', status: 400 },
+      { status: 400 }
+    );
+  }
+
+  if (!parsedContent.__maily_meta) {
+    parsedContent.__maily_meta = { datasets: [], activeDatasetId: null };
+  }
+
+  const wrappedContent = JSON.stringify(parsedContent);
+
   const { error: insertError, data: insertData } = await supabase
     .from('mails')
-    .insert({ title, preview_text: previewText, content, user_id: user.id })
+    .insert({ title, preview_text: previewText, content: wrappedContent, user_id: user.id })
     .select()
     .single();
   if (insertError) {

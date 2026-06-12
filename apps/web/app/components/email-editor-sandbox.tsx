@@ -5,19 +5,23 @@ import {
   Loader2Icon,
   SaveIcon,
   XIcon,
-  AsteriskIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useRevalidator } from 'react-router';
 import { toast } from 'sonner';
+import type { SceneDataset } from '@maily-to/shared';
 import { cn } from '~/lib/classname';
-import { FetchError, httpPost } from '~/lib/http';
+import { httpPost } from '~/lib/http';
 import type { Database } from '~/types/database';
 import { CopyEmailHtml } from './copy-email-html';
+import { DatasetEditorDialog } from './dataset-editor-dialog';
+import { DatasetSelector } from './dataset-selector';
 import { DeleteEmailDialog } from './delete-email-dialog';
 import { EmailEditor } from './email-editor';
 import { PreviewEmailDialog } from './preview-email-dialog';
 import { PreviewTextInfo } from './preview-text-info';
+import { SendTestEmailDialog } from './send-test-email-dialog';
+import { VersionHistoryPanel } from './version-history-panel';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import defaultEmailJSON from '~/lib/default-editor-json.json';
@@ -25,6 +29,13 @@ import {
   ApiKeyConfigDialog,
   apiKeyQueryOptions,
 } from './api-key-config-dialog';
+import {
+  parseEnvelope,
+  buildEnvelope,
+  stripMeta,
+  getMeta,
+  generateDatasetId,
+} from '~/lib/envelope';
 
 type UpdateTemplateData = {
   title: string;
@@ -49,6 +60,21 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const revalidator = useRevalidator();
   const { data: apiKeyConfig } = useQuery(apiKeyQueryOptions());
 
+  // Parse envelope from template content
+  const initialEnvelope = useMemo(() => {
+    if (template?.content) {
+      return parseEnvelope(
+        typeof template.content === 'string'
+          ? template.content
+          : JSON.stringify(template.content)
+      );
+    }
+    return parseEnvelope(JSON.stringify(defaultEmailJSON));
+  }, [template?.content]);
+
+  const initialMeta = getMeta(initialEnvelope);
+  const initialDoc = stripMeta(initialEnvelope);
+
   const [subject, setSubject] = useState(template?.title || '');
   const [previewText, setPreviewText] = useState(template?.preview_text || '');
   const [from, setFrom] = useState('');
@@ -57,6 +83,78 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [showReplyTo, setShowReplyTo] = useState(false);
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+
+  // Dataset state
+  const [datasets, setDatasets] = useState<SceneDataset[]>(
+    initialMeta.datasets
+  );
+  const [activeDatasetId, setActiveDatasetId] = useState<string | null>(
+    initialMeta.activeDatasetId
+  );
+
+  // Dataset editor dialog state
+  const [datasetEditorOpen, setDatasetEditorOpen] = useState(false);
+  const [editingDataset, setEditingDataset] = useState<SceneDataset | null>(
+    null
+  );
+
+  const activeDataset = useMemo(
+    () => datasets.find((d) => d.id === activeDatasetId) || null,
+    [datasets, activeDatasetId]
+  );
+
+  // Dataset CRUD handlers
+  const addDataset = () => {
+    setEditingDataset(null);
+    setDatasetEditorOpen(true);
+  };
+
+  const editDataset = (ds: SceneDataset) => {
+    setEditingDataset(ds);
+    setDatasetEditorOpen(true);
+  };
+
+  const handleSaveDataset = (saved: SceneDataset) => {
+    if (datasets.some((d) => d.id === saved.id)) {
+      // Update existing
+      setDatasets((prev) => prev.map((d) => (d.id === saved.id ? saved : d)));
+    } else {
+      // Add new
+      const newDataset = { ...saved, id: saved.id || generateDatasetId() };
+      setDatasets((prev) => [...prev, newDataset]);
+      setActiveDatasetId(newDataset.id);
+    }
+  };
+
+  const deleteDataset = (id: string) => {
+    setDatasets((prev) => prev.filter((d) => d.id !== id));
+    if (activeDatasetId === id) {
+      setActiveDatasetId(null);
+    }
+  };
+
+  const duplicateDataset = (ds: SceneDataset) => {
+    const now = new Date().toISOString();
+    const copy: SceneDataset = {
+      ...ds,
+      id: generateDatasetId(),
+      name: `Copy of ${ds.name}`,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setDatasets((prev) => [...prev, copy]);
+  };
+
+  // Build content string with envelope for saving
+  const buildContent = () => {
+    const json = editor?.getJSON();
+    if (!json) return null;
+    const envelope = buildEnvelope(json, {
+      datasets,
+      activeDatasetId,
+    });
+    return JSON.stringify(envelope);
+  };
 
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
@@ -78,25 +176,6 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
       },
     });
 
-  const { mutateAsync: sendTestEmail, isPending: isSendTestEmailPending } =
-    useMutation({
-      mutationFn: async () => {
-        const json = editor?.getJSON();
-        if (!json) {
-          throw new FetchError(400, 'Editor content is empty');
-        }
-
-        return httpPost(`/api/v1/emails/send`, {
-          subject,
-          previewText,
-          from,
-          to,
-          replyTo,
-          content: JSON.stringify(json),
-        });
-      },
-    });
-
   return (
     <>
       <div className="max-w-[calc(600px+80px)]! mx-auto mb-8 flex items-center justify-between gap-1.5 px-10 pt-5">
@@ -109,27 +188,36 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             subject={subject}
             previewText={previewText}
             editor={editor}
+            activeDataset={activeDataset}
           />
-          <CopyEmailHtml previewText={previewText} editor={editor} />
-          <button
-            className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
-            type="submit"
-            disabled={isSendTestEmailPending}
-            onClick={() => {
-              toast.promise(sendTestEmail(), {
-                loading: 'Sending Test Email...',
-                success: 'Test Email has been sent',
-                error: (err) => err?.message || 'Failed to send test email',
-              });
+          <CopyEmailHtml
+            previewText={previewText}
+            editor={editor}
+            activeDataset={activeDataset}
+          />
+          <DatasetSelector
+            datasets={datasets}
+            activeDatasetId={activeDatasetId}
+            onSelect={setActiveDatasetId}
+            onManage={() => {
+              // For now, open editor with first dataset or add
+              if (datasets.length > 0) {
+                editDataset(datasets[0]);
+              } else {
+                addDataset();
+              }
             }}
-          >
-            {isSendTestEmailPending ? (
-              <Loader2Icon className="mr-1 inline-block size-4 animate-spin" />
-            ) : (
-              <AsteriskIcon className="mr-1 inline-block size-4" />
-            )}
-            Send Email
-          </button>
+            onAdd={addDataset}
+          />
+          <SendTestEmailDialog
+            editor={editor}
+            subject={subject}
+            previewText={previewText}
+            from={from}
+            to={to}
+            replyTo={replyTo}
+            activeDataset={activeDataset}
+          />
         </div>
 
         {!template?.id && showSaveButton && (
@@ -139,11 +227,11 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             )}
             disabled={isSaveTemplatePending}
             onClick={() => {
-              const json = editor?.getJSON();
+              const content = buildContent();
 
               const trimmedSubject = subject.trim();
               const trimmedPreviewText = previewText.trim();
-              if (!trimmedSubject || !json) {
+              if (!trimmedSubject || !content) {
                 toast.error('Subject, Preview Text and Content are required');
                 return;
               }
@@ -157,7 +245,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
                 saveTemplate({
                   title: trimmedSubject,
                   previewText: trimmedPreviewText,
-                  content: JSON.stringify(json),
+                  content,
                 }),
                 {
                   loading: 'Saving Template...',
@@ -178,6 +266,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
 
         {template?.id && (
           <div className="flex items-center gap-1.5">
+            <VersionHistoryPanel templateId={template.id} />
             <DeleteEmailDialog templateId={template.id} />
             <button
               className={cn(
@@ -185,11 +274,11 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
               )}
               disabled={isUpdateTemplatePending}
               onClick={() => {
-                const json = editor?.getJSON();
+                const content = buildContent();
 
                 const trimmedSubject = subject.trim();
                 const trimmedPreviewText = previewText.trim();
-                if (!trimmedSubject || !json) {
+                if (!trimmedSubject || !content) {
                   toast.error('Subject, Preview Text and Content are required');
                   return;
                 }
@@ -203,7 +292,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
                   updateTemplate({
                     title: trimmedSubject,
                     previewText: trimmedPreviewText,
-                    content: JSON.stringify(json),
+                    content,
                   }),
                   {
                     loading: 'Updating Template...',
@@ -317,9 +406,17 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
       </div>
 
       <EmailEditor
-        defaultContent={template?.content || JSON.stringify(defaultEmailJSON)}
+        defaultContent={JSON.stringify(initialDoc)}
         setEditor={setEditor}
         autofocus={autofocus}
+      />
+
+      {/* Dataset Editor Dialog */}
+      <DatasetEditorDialog
+        open={datasetEditorOpen}
+        onOpenChange={setDatasetEditorOpen}
+        dataset={editingDataset}
+        onSave={handleSaveDataset}
       />
     </>
   );

@@ -3,6 +3,7 @@ import type { Editor } from '@tiptap/core';
 import { ClipboardCheckIcon, ClipboardIcon, Loader2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import type { SceneDataset } from '@maily-to/shared';
 import { useCopyToClipboard } from '~/hooks/use-copy-to-clipboard';
 import { cn } from '~/lib/classname';
 import { isSafari } from '~/lib/detect-browser';
@@ -11,6 +12,7 @@ import { httpPost } from '~/lib/http';
 type CopyEmailHtmlProps = {
   previewText?: string;
   editor: Editor | null;
+  activeDataset?: SceneDataset | null;
 };
 
 type PreviewEmailResponse = {
@@ -18,7 +20,7 @@ type PreviewEmailResponse = {
 };
 
 export function CopyEmailHtml(props: CopyEmailHtmlProps) {
-  const { previewText = '', editor } = props;
+  const { previewText = '', editor, activeDataset } = props;
 
   const [_, copy] = useCopyToClipboard();
   const [isCopied, setIsCopied] = useState(false);
@@ -26,9 +28,17 @@ export function CopyEmailHtml(props: CopyEmailHtmlProps) {
   const { mutateAsync, isPending } = useMutation({
     mutationFn: async () => {
       const json = editor?.getJSON();
+      const dataset = activeDataset
+        ? {
+            variableValues: activeDataset.variableValues,
+            payloadValues: activeDataset.payloadValues,
+            linkValues: activeDataset.linkValues,
+          }
+        : null;
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
         previewText,
+        dataset,
       });
     },
   });

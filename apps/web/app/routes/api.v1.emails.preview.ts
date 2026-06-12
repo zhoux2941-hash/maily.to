@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Route } from './+types/api.v1.emails.preview';
-import { render } from '@maily-to/render';
+import { Maily } from '@maily-to/render';
 import { serializeZodError } from '~/lib/errors';
 import { allowedFallbackFonts, allowedFontFormats } from '@maily-to/shared';
 
@@ -57,6 +57,12 @@ export const DEFAULT_EDITOR_THEME_SCHEMA = z.object({
     .nullable(),
 });
 
+const datasetSchema = z.object({
+  variableValues: z.record(z.string()).optional(),
+  payloadValues: z.record(z.any()).optional(),
+  linkValues: z.record(z.string()).optional(),
+});
+
 export async function action(args: Route.ActionArgs) {
   const { request } = args;
   if (request.method !== 'POST') {
@@ -68,6 +74,8 @@ export async function action(args: Route.ActionArgs) {
     previewText: z.string().optional(),
     content: z.any(),
     theme: DEFAULT_EDITOR_THEME_SCHEMA.optional(),
+    dataset: datasetSchema.nullable().optional(),
+    plainText: z.boolean().optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -75,11 +83,29 @@ export async function action(args: Route.ActionArgs) {
     return serializeZodError(error);
   }
 
-  const { content, previewText } = bodyData;
-  const html = await render(JSON.parse(content), {
+  const { content, previewText, dataset, plainText } = bodyData;
+
+  const maily = new Maily(JSON.parse(content));
+  maily.setPreviewText(previewText);
+  if (bodyData.theme) {
+    maily.setTheme(bodyData.theme);
+  }
+
+  if (dataset) {
+    if (dataset.variableValues) {
+      maily.setVariableValues(dataset.variableValues);
+    }
+    if (dataset.payloadValues) {
+      maily.setPayloadValues(dataset.payloadValues);
+    }
+    if (dataset.linkValues) {
+      maily.setLinkValues(dataset.linkValues);
+    }
+  }
+
+  const html = await maily.render({
     pretty: true,
-    preview: previewText,
-    theme: bodyData.theme,
+    plainText: plainText ?? false,
   });
 
   return { html };

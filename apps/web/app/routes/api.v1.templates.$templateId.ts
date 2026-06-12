@@ -47,6 +47,7 @@ export async function action(args: Route.ActionArgs) {
       title: z.string().trim().min(3),
       previewText: z.string().trim().optional(),
       content: z.string(),
+      changeNote: z.string().trim().optional(),
     });
 
     const { data, error } = schema.safeParse(body);
@@ -67,6 +68,27 @@ export async function action(args: Route.ActionArgs) {
         { status: 404 }
       );
     }
+
+    // Create version snapshot of current state before updating
+    const { data: latestVersion } = await supabase
+      .from('mail_versions')
+      .select('version_number')
+      .eq('mail_id', templateId)
+      .order('version_number', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const nextVersion = (latestVersion?.version_number || 0) + 1;
+
+    await supabase.from('mail_versions').insert({
+      mail_id: templateId,
+      user_id: user.id,
+      version_number: nextVersion,
+      title: template.title,
+      content: template.content,
+      preview_text: template.preview_text,
+      change_note: data.changeNote || '',
+    });
 
     const { title, previewText, content } = data;
     const { error: updateError } = await supabase

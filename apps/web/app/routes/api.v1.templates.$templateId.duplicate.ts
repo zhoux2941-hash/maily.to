@@ -55,12 +55,28 @@ export async function action(args: Route.ActionArgs) {
     );
   }
 
+  // Parse content and reset activeDatasetId
+  let duplicatedContent = template.content;
+  try {
+    const parsed =
+      typeof template.content === 'string'
+        ? JSON.parse(template.content)
+        : template.content;
+    if (parsed?.__maily_meta?.datasets?.length > 0) {
+      parsed.__maily_meta.activeDatasetId =
+        parsed.__maily_meta.datasets[0]?.id || null;
+    }
+    duplicatedContent = JSON.stringify(parsed);
+  } catch {
+    // If parsing fails, use content as-is
+  }
+
   const { data: duplicatedTemplate, error: duplicateError } = await supabase
     .from('mails')
     .insert({
       title: `[DUPLICATE] ${template.title}`,
       preview_text: template.preview_text,
-      content: template.content,
+      content: duplicatedContent,
       user_id: user.id,
     })
     .select()

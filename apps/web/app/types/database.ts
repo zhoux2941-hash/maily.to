@@ -47,6 +47,50 @@ export interface Database {
           }
         ]
       }
+      mail_versions: {
+        Row: {
+          id: string
+          mail_id: string
+          user_id: string
+          version_number: number
+          title: string
+          content: Json
+          preview_text: string | null
+          change_note: string | null
+          created_at: string | null
+        }
+        Insert: {
+          id?: string
+          mail_id: string
+          user_id: string
+          version_number: number
+          title: string
+          content: Json
+          preview_text?: string | null
+          change_note?: string | null
+          created_at?: string | null
+        }
+        Update: {
+          id?: string
+          mail_id?: string
+          user_id?: string
+          version_number?: number
+          title?: string
+          content?: Json
+          preview_text?: string | null
+          change_note?: string | null
+          created_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mail_versions_mail_id_fkey"
+            columns: ["mail_id"]
+            isOneToOne: false
+            referencedRelation: "mails"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
     }
     Views: {
       [_ in never]: never
