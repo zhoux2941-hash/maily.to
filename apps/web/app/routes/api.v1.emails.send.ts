@@ -20,6 +20,8 @@ export async function action(args: Route.ActionArgs) {
     replyTo: z.string(),
     to: z.string().min(1, 'Please provide a valid email'),
     content: z.string().min(1, 'Please provide a content'),
+    plainTextStrategy: z.enum(['auto', 'mixed', 'manual']).optional(),
+    plainTextContent: z.string().nullable().optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -41,10 +43,27 @@ export async function action(args: Route.ActionArgs) {
     );
   }
 
-  const { content, previewText, from, to, replyTo, subject } = bodyData;
+  const {
+    content,
+    previewText,
+    from,
+    to,
+    replyTo,
+    subject,
+    plainTextStrategy,
+    plainTextContent,
+  } = bodyData;
   const jsonContent = JSON.parse(content);
+
   const html = await render(jsonContent, {
     preview: previewText,
+  });
+
+  const text = await render(jsonContent, {
+    preview: previewText,
+    plainText: true,
+    plainTextStrategy: plainTextStrategy || 'auto',
+    plainTextContent: plainTextContent || null,
   });
 
   const resend = new Resend(apiKey);
@@ -58,6 +77,7 @@ export async function action(args: Route.ActionArgs) {
     replyTo,
     subject,
     html,
+    text,
   });
 
   if (sendError) {

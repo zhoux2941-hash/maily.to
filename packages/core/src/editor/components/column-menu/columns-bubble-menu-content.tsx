@@ -9,6 +9,7 @@ import {
   updateColumnWidth,
 } from '@/editor/utils/columns';
 import { ShowPopover } from '../show-popover';
+import { PlainTextPopover } from '../plain-text-popover';
 import { ColumnsWidthConfig } from './columns-width-config';
 import { Select } from '../ui/select';
 import { Space, Trash } from 'lucide-react';
@@ -105,6 +106,26 @@ export function ColumnsBubbleMenuContent(props: ColumnsBubbleMenuProps) {
           }}
           editor={editor}
         />
+
+        {(() => {
+          const attrs = editor.getAttributes('columns');
+          return (
+            <>
+              <Divider />
+              <PlainTextPopover
+                editor={editor}
+                skipInPlainText={attrs.skipInPlainText}
+                plainTextOverride={attrs.plainTextOverride}
+                onSkipInPlainTextChange={(v) =>
+                  editor.commands.updateColumns({ skipInPlainText: v })
+                }
+                onPlainTextOverrideChange={(v) =>
+                  editor.commands.updateColumns({ plainTextOverride: v })
+                }
+              />
+            </>
+          );
+        })()}
       </div>
     </TooltipProvider>
   );

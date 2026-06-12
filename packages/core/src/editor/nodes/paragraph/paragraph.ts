@@ -1,5 +1,6 @@
 import { Command } from '@tiptap/core';
 import TiptapParagraph from '@tiptap/extension-paragraph';
+import { plainTextAttributes } from '@/editor/utils/plain-text-attributes';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from '../section/section';
 
 export const allowedTextDirection = ['ltr', 'rtl'] as const;
@@ -59,6 +60,7 @@ export const ParagraphExtension = TiptapParagraph.extend({
           };
         },
       },
+      ...plainTextAttributes(),
     };
   },
 

@@ -8,6 +8,7 @@ import {
 import { Divider } from '../ui/divider';
 import { useSpacerState } from './use-spacer-state';
 import { ShowPopover } from '../show-popover';
+import { PlainTextPopover } from '../plain-text-popover';
 import { TooltipProvider } from '../ui/tooltip';
 import { spacing } from '@/editor/utils/spacing';
 import { useMemo } from 'react';
@@ -74,6 +75,26 @@ export function SpacerBubbleMenu(props: EditorBubbleMenuProps) {
           }}
           editor={editor}
         />
+
+        {(() => {
+          const attrs = editor.getAttributes('spacer');
+          return (
+            <>
+              <Divider />
+              <PlainTextPopover
+                editor={editor}
+                skipInPlainText={attrs.skipInPlainText}
+                plainTextOverride={attrs.plainTextOverride}
+                onSkipInPlainTextChange={(v) =>
+                  editor.chain().updateAttributes('spacer', { skipInPlainText: v }).run()
+                }
+                onPlainTextOverrideChange={(v) =>
+                  editor.chain().updateAttributes('spacer', { plainTextOverride: v }).run()
+                }
+              />
+            </>
+          );
+        })()}
       </TooltipProvider>
     </BubbleMenu>
   );

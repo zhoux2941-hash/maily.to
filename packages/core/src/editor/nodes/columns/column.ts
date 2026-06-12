@@ -1,6 +1,7 @@
 import { updateAttributes } from '@/editor/utils/update-attribute';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { v4 as uuidv4 } from 'uuid';
+import { plainTextAttributes } from '@/editor/utils/plain-text-attributes';
 
 export const DEFAULT_COLUMN_WIDTH = 'auto';
 
@@ -21,6 +22,8 @@ interface ColumnAttributes {
   paddingLeft: number;
 
   showIfKey: string;
+  skipInPlainText: boolean;
+  plainTextOverride: string | null;
 }
 
 declare module '@tiptap/core' {
@@ -91,6 +94,7 @@ export const ColumnExtension = Node.create({
           }
         },
       },
+      ...plainTextAttributes(),
     };
   },
 

@@ -11,6 +11,7 @@ import html from 'highlight.js/lib/languages/xml';
 import { createLowlight, common } from 'lowlight';
 import { HTMLCodeBlockView } from './html-view';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from '@/extensions';
+import { plainTextAttributes } from '@/editor/utils/plain-text-attributes';
 
 const lowlight = createLowlight(common);
 lowlight.register('html', html);
@@ -19,6 +20,8 @@ export type HtmlCodeBlockAttributes = {
   activeTab: string;
   showIfKey: string;
   language: string;
+  skipInPlainText: boolean;
+  plainTextOverride: string | null;
 };
 
 declare module '@tiptap/core' {
@@ -69,6 +72,7 @@ export const HTMLCodeBlockExtension = CodeBlockLowlight.extend({
           };
         },
       },
+      ...plainTextAttributes(),
     };
   },
 

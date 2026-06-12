@@ -47,6 +47,8 @@ export async function action(args: Route.ActionArgs) {
       title: z.string().trim().min(3),
       previewText: z.string().trim().optional(),
       content: z.string(),
+      plainTextStrategy: z.enum(['auto', 'mixed', 'manual']).optional(),
+      plainTextContent: z.string().nullable().optional(),
     });
 
     const { data, error } = schema.safeParse(body);
@@ -68,10 +70,22 @@ export async function action(args: Route.ActionArgs) {
       );
     }
 
-    const { title, previewText, content } = data;
+    const {
+      title,
+      previewText,
+      content,
+      plainTextStrategy,
+      plainTextContent,
+    } = data;
     const { error: updateError } = await supabase
       .from('mails')
-      .update({ title, preview_text: previewText, content })
+      .update({
+        title,
+        preview_text: previewText,
+        content,
+        plain_text_strategy: plainTextStrategy || 'auto',
+        plain_text_content: plainTextContent || null,
+      })
       .eq('id', templateId)
       .eq('user_id', user.id)
       .single();

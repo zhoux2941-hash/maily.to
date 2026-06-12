@@ -26,10 +26,14 @@ import {
   apiKeyQueryOptions,
 } from './api-key-config-dialog';
 
+type PlainTextStrategy = 'auto' | 'mixed' | 'manual';
+
 type UpdateTemplateData = {
   title: string;
   previewText: string;
   content: string;
+  plainTextStrategy?: PlainTextStrategy;
+  plainTextContent?: string | null;
 };
 
 type SaveTemplateResponse = {
@@ -50,9 +54,18 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const { data: apiKeyConfig } = useQuery(apiKeyQueryOptions());
 
   const [subject, setSubject] = useState(template?.title || '');
-  const [previewText, setPreviewText] = useState(template?.preview_text || '');
+  const [previewText, setPreviewText] = useState(
+    template?.preview_text || ''
+  );
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [plainTextStrategy, setPlainTextStrategy] =
+    useState<PlainTextStrategy>(
+      (template?.plain_text_strategy as PlainTextStrategy) || 'auto'
+    );
+  const [plainTextContent, setPlainTextContent] = useState<string | null>(
+    template?.plain_text_content || null
+  );
 
   const [showReplyTo, setShowReplyTo] = useState(false);
   const [replyTo, setReplyTo] = useState('');
@@ -93,6 +106,8 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           to,
           replyTo,
           content: JSON.stringify(json),
+          plainTextStrategy,
+          plainTextContent,
         });
       },
     });
@@ -109,8 +124,15 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             subject={subject}
             previewText={previewText}
             editor={editor}
+            plainTextStrategy={plainTextStrategy}
+            plainTextContent={plainTextContent}
           />
-          <CopyEmailHtml previewText={previewText} editor={editor} />
+          <CopyEmailHtml
+            previewText={previewText}
+            editor={editor}
+            plainTextStrategy={plainTextStrategy}
+            plainTextContent={plainTextContent}
+          />
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
@@ -144,7 +166,9 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
               const trimmedSubject = subject.trim();
               const trimmedPreviewText = previewText.trim();
               if (!trimmedSubject || !json) {
-                toast.error('Subject, Preview Text and Content are required');
+                toast.error(
+                  'Subject, Preview Text and Content are required'
+                );
                 return;
               }
 
@@ -158,6 +182,8 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
                   title: trimmedSubject,
                   previewText: trimmedPreviewText,
                   content: JSON.stringify(json),
+                  plainTextStrategy,
+                  plainTextContent,
                 }),
                 {
                   loading: 'Saving Template...',
@@ -190,7 +216,9 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
                 const trimmedSubject = subject.trim();
                 const trimmedPreviewText = previewText.trim();
                 if (!trimmedSubject || !json) {
-                  toast.error('Subject, Preview Text and Content are required');
+                  toast.error(
+                    'Subject, Preview Text and Content are required'
+                  );
                   return;
                 }
 
@@ -204,6 +232,8 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
                     title: trimmedSubject,
                     previewText: trimmedPreviewText,
                     content: JSON.stringify(json),
+                    plainTextStrategy,
+                    plainTextContent,
                   }),
                   {
                     loading: 'Updating Template...',
@@ -294,7 +324,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
         <Label className="flex items-center font-normal">
           <span className="w-20 shrink-0 font-normal text-gray-600">To</span>
           <Input
-            className="h-auto rounded-none border-none py-2.5 font-normal focus-visible:ring-0 focus-visible:ring-offset-0"
+            className="h-auto rounded-none border-x-0 border-gray-300 px-0 py-2.5 pr-5 text-base focus-visible:border-gray-400 focus-visible:ring-0 focus-visible:ring-offset-0"
             placeholder="Email Recipient(s)"
             type="text"
             value={to}
@@ -314,6 +344,52 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             <PreviewTextInfo />
           </span>
         </div>
+
+        <div className="mb-4 flex items-center gap-3">
+          <span className="w-20 shrink-0 text-sm font-normal text-gray-600">
+            Plain Text
+          </span>
+          <div className="flex items-center gap-2">
+            {(['auto', 'mixed', 'manual'] as const).map((strategy) => (
+              <button
+                key={strategy}
+                type="button"
+                className={cn(
+                  'rounded-md px-2.5 py-1 text-sm font-medium transition-colors',
+                  plainTextStrategy === strategy
+                    ? 'bg-black text-white'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                )}
+                onClick={() => setPlainTextStrategy(strategy)}
+              >
+                {strategy === 'auto'
+                  ? 'Auto'
+                  : strategy === 'mixed'
+                    ? 'Mixed'
+                    : 'Manual'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {plainTextStrategy === 'manual' && (
+          <div className="mb-4">
+            <textarea
+              className="w-full rounded-md border border-gray-300 p-3 font-mono text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400"
+              placeholder="Enter your custom plain text content here..."
+              rows={8}
+              value={plainTextContent || ''}
+              onChange={(e) => setPlainTextContent(e.target.value || null)}
+            />
+          </div>
+        )}
+
+        {plainTextStrategy === 'mixed' && (
+          <p className="mb-4 text-sm text-gray-500">
+            In mixed mode, you can configure per-block plain text settings
+            (skip or override) from each block's toolbar.
+          </p>
+        )}
       </div>
 
       <EmailEditor

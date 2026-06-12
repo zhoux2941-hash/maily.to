@@ -2,6 +2,7 @@ import { goToColumn } from '@/editor/utils/columns';
 import { updateAttributes } from '@/editor/utils/update-attribute';
 import { mergeAttributes } from '@tiptap/core';
 import { Node } from '@tiptap/core';
+import { plainTextAttributes } from '@/editor/utils/plain-text-attributes';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from '../section/section';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -10,6 +11,8 @@ export const DEFAULT_COLUMNS_GAP = 8;
 interface ColumnsAttributes {
   showIfKey: string;
   gap: number;
+  skipInPlainText: boolean;
+  plainTextOverride: string | null;
 }
 
 declare module '@tiptap/core' {
@@ -63,6 +66,7 @@ export const ColumnsExtension = Node.create({
           };
         },
       },
+      ...plainTextAttributes(),
     };
   },
 

@@ -35,8 +35,9 @@ import {
   DEFAULT_LINK_TEXT_COLOR,
 } from '@maily-to/shared';
 import { Preheader } from './preheader';
+import { PlainTextRenderer } from './plain-text';
 
-interface NodeOptions {
+export interface NodeOptions {
   parent?: JSONContent;
   prev?: JSONContent;
   next?: JSONContent;
@@ -84,6 +85,8 @@ const logoSizes: Record<AllowedLogoSizes, string> = {
   md: '48px',
   lg: '64px',
 };
+
+export type PlainTextStrategy = 'auto' | 'mixed' | 'manual';
 
 export interface MailyConfig {
   /**
@@ -134,6 +137,17 @@ export interface MailyConfig {
    * ```
    */
   theme?: Partial<ThemeOptions>;
+  /**
+   * The plain text strategy determines how plain text output is generated.
+   * - `auto` - Automatically generate plain text from the HTML content (default).
+   * - `mixed` - Auto-generated but respects per-node `skipInPlainText` and `plainTextOverride` attributes.
+   * - `manual` - Use the `plainTextContent` string directly.
+   */
+  plainTextStrategy?: PlainTextStrategy;
+  /**
+   * The full plain text content to use when `plainTextStrategy` is `manual`.
+   */
+  plainTextContent?: string | null;
 }
 
 const CODE_FONT_FAMILY =
@@ -237,7 +251,7 @@ export type PayloadValues = Map<string, PayloadValue>;
 export class Maily {
   readonly preheader = new Preheader(this);
 
-  private readonly content: JSONContent;
+  readonly content: JSONContent;
   private config: MailyConfig = {
     theme: DEFAULT_THEME,
   };
@@ -256,6 +270,8 @@ export class Maily {
   private marksOrder = ['underline', 'bold', 'italic', 'textStyle', 'link'];
   private meta: MetaDescriptors = DEFAULT_META_TAGS;
   private htmlProps: HtmlProps = DEFAULT_HTML_PROPS;
+  private plainTextStrategy: PlainTextStrategy = 'auto';
+  private plainTextContent: string | null = null;
 
   constructor(content: JSONContent = { type: 'doc', content: [] }) {
     this.content = content;
@@ -380,6 +396,65 @@ export class Maily {
     };
   }
 
+  /**
+   * `setPlainTextStrategy` will set the plain text strategy.
+   * - `auto` - Automatically generate plain text from the HTML content.
+   * - `mixed` - Auto-generated but respects per-node skipInPlainText and plainTextOverride.
+   * - `manual` - Use the plainTextContent string directly.
+   */
+  setPlainTextStrategy(strategy: PlainTextStrategy) {
+    this.plainTextStrategy = strategy;
+  }
+
+  /**
+   * `setPlainTextContent` will set the full plain text content for manual mode.
+   */
+  setPlainTextContent(content: string | null) {
+    this.plainTextContent = content;
+  }
+
+  /**
+   * `getPayloadValue` returns the payload value for a given key.
+   */
+  getPayloadValue(key: string): PayloadValue | undefined {
+    return this.payloadValues.get(key);
+  }
+
+  /**
+   * `getShouldReplaceVariableValues` returns whether variable values should be replaced.
+   */
+  getShouldReplaceVariableValues(): boolean {
+    return this.shouldReplaceVariableValues;
+  }
+
+  /**
+   * `getVariableValues` returns the variable values map.
+   */
+  getVariableValues(): VariableValues {
+    return this.variableValues;
+  }
+
+  /**
+   * `getLinkValues` returns the link values map.
+   */
+  getLinkValues(): LinkValues {
+    return this.linkValues;
+  }
+
+  /**
+   * `getPlainTextStrategy` returns the current plain text strategy.
+   */
+  getPlainTextStrategy(): PlainTextStrategy {
+    return this.plainTextStrategy;
+  }
+
+  /**
+   * `getPlainTextContent` returns the manual plain text content.
+   */
+  getPlainTextContent(): string | null {
+    return this.plainTextContent;
+  }
+
   getAllLinks() {
     const nodes = this.content.content || [];
     const links = new Set<string>();
@@ -437,6 +512,15 @@ export class Maily {
   async render(
     options: RenderOptions = DEFAULT_RENDER_OPTIONS
   ): Promise<string> {
+    if (options.plainText) {
+      const renderer = new PlainTextRenderer(this);
+      return renderer.render(
+        this.content,
+        this.plainTextStrategy,
+        this.plainTextContent
+      );
+    }
+
     const markup = this.markup();
 
     return reactEmailRenderAsync(markup, options);
@@ -777,11 +861,11 @@ export class Maily {
     );
   }
 
-  private removeLinkProtocol(href: string) {
+  removeLinkProtocol(href: string) {
     return href.replace(LINK_PROTOCOL_REGEX, '');
   }
 
-  private variableUrlValue(href: string, options?: NodeOptions) {
+  variableUrlValue(href: string, options?: NodeOptions) {
     const { payloadValue } = options || {};
     const linkWithoutProtocol = this.removeLinkProtocol(href);
 
@@ -1703,7 +1787,7 @@ export class Maily {
     return this.repeat(node, options);
   }
 
-  private shouldShow(node: JSONContent, options?: NodeOptions): boolean {
+  shouldShow(node: JSONContent, options?: NodeOptions): boolean {
     const showIfKey = node?.attrs?.showIfKey ?? '';
     if (!showIfKey) {
       return true;

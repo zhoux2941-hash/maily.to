@@ -3,11 +3,14 @@ import { ReactNodeViewRenderer } from '@tiptap/react';
 import { RepeatView } from './repeat-view';
 import { updateAttributes } from '@/editor/utils/update-attribute';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from '../section/section';
+import { plainTextAttributes } from '@/editor/utils/plain-text-attributes';
 
 type RepeatAttributes = {
   each: string;
   isUpdatingKey: boolean;
   showIfKey: string;
+  skipInPlainText: boolean;
+  plainTextOverride: string | null;
 };
 
 declare module '@tiptap/core' {
@@ -64,6 +67,7 @@ export const RepeatExtension = Node.create({
           };
         },
       },
+      ...plainTextAttributes(),
     };
   },
 

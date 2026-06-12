@@ -33,6 +33,8 @@ export async function action(args: Route.ActionArgs) {
     title: z.string().trim().min(3),
     previewText: z.string().trim().optional(),
     content: z.string(),
+    plainTextStrategy: z.enum(['auto', 'mixed', 'manual']).optional(),
+    plainTextContent: z.string().nullable().optional(),
   });
 
   const { data, error } = schema.safeParse(body);
@@ -40,10 +42,18 @@ export async function action(args: Route.ActionArgs) {
     return serializeZodError(error);
   }
 
-  const { title, previewText, content } = data;
+  const { title, previewText, content, plainTextStrategy, plainTextContent } =
+    data;
   const { error: insertError, data: insertData } = await supabase
     .from('mails')
-    .insert({ title, preview_text: previewText, content, user_id: user.id })
+    .insert({
+      title,
+      preview_text: previewText,
+      content,
+      user_id: user.id,
+      plain_text_strategy: plainTextStrategy || 'auto',
+      plain_text_content: plainTextContent || null,
+    })
     .select()
     .single();
   if (insertError) {

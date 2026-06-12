@@ -1,4 +1,5 @@
 import { updateAttributes } from '@/editor/utils/update-attribute';
+import { plainTextAttributes } from '@/editor/utils/plain-text-attributes';
 import { mergeAttributes, Node } from '@tiptap/core';
 
 export const DEFAULT_SECTION_BACKGROUND_COLOR = '#f7f7f7';
@@ -37,6 +38,8 @@ type SectionAttributes = {
   paddingLeft: number;
 
   showIfKey: string | null;
+  skipInPlainText: boolean;
+  plainTextOverride: string | null;
 };
 
 declare module '@tiptap/core' {
@@ -267,6 +270,7 @@ export const SectionExtension = Node.create({
           };
         },
       },
+      ...plainTextAttributes(),
     };
   },
 

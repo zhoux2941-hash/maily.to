@@ -7,6 +7,7 @@ import { sticky } from 'tippy.js';
 import { AlignmentSwitch } from '../alignment-switch';
 import { BubbleMenuButton } from '../bubble-menu-button';
 import { ShowPopover } from '../show-popover';
+import { PlainTextPopover } from '../plain-text-popover';
 import { EditorBubbleMenuProps } from '../text-menu/text-bubble-menu';
 import { Divider } from '../ui/divider';
 import { LinkInputPopover } from '../ui/link-input-popover';
@@ -276,6 +277,26 @@ export function ImageBubbleMenu(props: EditorBubbleMenuProps) {
           }}
           editor={editor}
         />
+
+        {(() => {
+          const attrs = editor.getAttributes('image');
+          return (
+            <>
+              <Divider />
+              <PlainTextPopover
+                editor={editor}
+                skipInPlainText={attrs.skipInPlainText}
+                plainTextOverride={attrs.plainTextOverride}
+                onSkipInPlainTextChange={(v) =>
+                  editor.chain().updateAttributes('image', { skipInPlainText: v }).run()
+                }
+                onPlainTextOverrideChange={(v) =>
+                  editor.chain().updateAttributes('image', { plainTextOverride: v }).run()
+                }
+              />
+            </>
+          );
+        })()}
       </TooltipProvider>
     </BubbleMenu>
   );

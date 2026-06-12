@@ -62,6 +62,8 @@ export async function action(args: Route.ActionArgs) {
       preview_text: template.preview_text,
       content: template.content,
       user_id: user.id,
+      plain_text_strategy: template.plain_text_strategy,
+      plain_text_content: template.plain_text_content,
     })
     .select()
     .single();

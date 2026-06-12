@@ -6,6 +6,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { sticky } from 'tippy.js';
 import { getRenderContainer } from '../../utils/get-render-container';
 import { ShowPopover } from '../show-popover';
+import { PlainTextPopover } from '../plain-text-popover';
 import { EditorBubbleMenuProps } from '../text-menu/text-bubble-menu';
 import { Divider } from '../ui/divider';
 import { InputAutocomplete } from '../ui/input-autocomplete';
@@ -181,6 +182,26 @@ export function RepeatBubbleMenu(props: EditorBubbleMenuProps) {
           }}
           editor={editor}
         />
+
+        {(() => {
+          const attrs = editor.getAttributes('repeat');
+          return (
+            <>
+              <Divider />
+              <PlainTextPopover
+                editor={editor}
+                skipInPlainText={attrs.skipInPlainText}
+                plainTextOverride={attrs.plainTextOverride}
+                onSkipInPlainTextChange={(v) =>
+                  editor.commands.updateRepeat({ skipInPlainText: v })
+                }
+                onPlainTextOverrideChange={(v) =>
+                  editor.commands.updateRepeat({ plainTextOverride: v })
+                }
+              />
+            </>
+          );
+        })()}
       </TooltipProvider>
     </BubbleMenu>
   );

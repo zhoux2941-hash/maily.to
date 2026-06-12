@@ -14,6 +14,8 @@ export interface Database {
           content: Json
           created_at: string | null
           id: string
+          plain_text_content: string | null
+          plain_text_strategy: string | null
           preview_text: string | null
           title: string
           updated_at: string | null
@@ -23,6 +25,8 @@ export interface Database {
           content: Json
           created_at?: string | null
           id?: string
+          plain_text_content?: string | null
+          plain_text_strategy?: string | null
           preview_text?: string | null
           title: string
           updated_at?: string | null
@@ -32,6 +36,8 @@ export interface Database {
           content?: Json
           created_at?: string | null
           id?: string
+          plain_text_content?: string | null
+          plain_text_strategy?: string | null
           preview_text?: string | null
           title?: string
           updated_at?: string | null

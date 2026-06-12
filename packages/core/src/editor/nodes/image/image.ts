@@ -1,4 +1,5 @@
 import TiptapImage from '@tiptap/extension-image';
+import { plainTextAttributes } from '@/editor/utils/plain-text-attributes';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from '../section/section';
 import { ImageView } from './image-view';
@@ -162,6 +163,7 @@ export const ImageExtension = TiptapImage.extend({
           };
         },
       },
+      ...plainTextAttributes(),
     };
   },
   addNodeView() {

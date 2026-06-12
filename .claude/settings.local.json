@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find . -path */node_modules/@react-email/components -type d)",
+      "Bash(find . -path */node_modules/@react-email/render -type d)",
+      "WebSearch",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(echo $HOME)",
+      "Read(//d/L1/my-worktrees/repo-25/qwen-bench-repo-25-qwen-20260612-114304/$HOME/.claude/**)",
+      "Bash(python3:*)",
+      "Bash(npx vitest:*)",
+      "Bash(pnpm install:*)",
+      "Bash(npx turbo:*)",
+      "Bash(npx tsc:*)"
+    ]
+  }
+}

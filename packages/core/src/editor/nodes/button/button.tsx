@@ -4,6 +4,7 @@ import { ButtonView } from './button-view';
 import { updateAttributes } from '@/editor/utils/update-attribute';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from '../section/section';
 import { AllowedLogoAlignment } from '../logo/logo';
+import { plainTextAttributes } from '@/editor/utils/plain-text-attributes';
 
 export const DEFAULT_BUTTON_ALIGNMENT: AllowedLogoAlignment = 'left';
 export const DEFAULT_BUTTON_VARIANT: AllowedButtonVariant = 'filled';
@@ -37,6 +38,8 @@ export type ButtonAttributes = {
   textColor: string;
 
   showIfKey: string;
+  skipInPlainText: boolean;
+  plainTextOverride: string | null;
 
   paddingTop: number;
   paddingRight: number;
@@ -182,6 +185,7 @@ export const ButtonExtension = Node.create({
       paddingRight: DEFAULT_BUTTON_PADDING_RIGHT,
       paddingBottom: DEFAULT_BUTTON_PADDING_BOTTOM,
       paddingLeft: DEFAULT_BUTTON_PADDING_LEFT,
+      ...plainTextAttributes(),
     };
   },
 

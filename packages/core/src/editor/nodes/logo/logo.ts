@@ -1,4 +1,5 @@
 import TiptapImage from '@tiptap/extension-image';
+import { plainTextAttributes } from '@/editor/utils/plain-text-attributes';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from '../section/section';
 import { LogoView } from './logo-view';
@@ -24,6 +25,8 @@ export interface LogoAttributes {
 
   showIfKey: string;
   isSrcVariable?: boolean;
+  skipInPlainText: boolean;
+  plainTextOverride: string | null;
 }
 
 declare module '@tiptap/core' {
@@ -118,6 +121,7 @@ export const LogoExtension = TiptapImage.extend({
           };
         },
       },
+      ...plainTextAttributes(),
     };
   },
   addCommands() {

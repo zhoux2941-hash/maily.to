@@ -13,22 +13,36 @@ import { useState } from 'react';
 import { EmailPreviewIFrame } from './email-preview-iframe';
 import { EyeIcon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
+import { cn } from '~/lib/classname';
 
 type PreviewEmailDialogProps = {
   subject?: string;
   previewText?: string;
   editor: Editor | null;
+  plainTextStrategy?: 'auto' | 'mixed' | 'manual';
+  plainTextContent?: string | null;
 };
 
 type PreviewEmailResponse = {
   html: string;
+  plainText: string;
 };
 
+type PreviewTab = 'html' | 'plainText';
+
 export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
-  const { subject = '', previewText = '', editor } = props;
+  const {
+    subject = '',
+    previewText = '',
+    editor,
+    plainTextStrategy = 'auto',
+    plainTextContent = null,
+  } = props;
 
   const [open, setOpen] = useState(false);
   const [html, setHtml] = useState('');
+  const [plainText, setPlainText] = useState('');
+  const [activeTab, setActiveTab] = useState<PreviewTab>('html');
 
   const { mutate, isPending } = useMutation({
     mutationFn: async () => {
@@ -36,10 +50,13 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
         previewText,
+        plainTextStrategy,
+        plainTextContent,
       });
     },
     onSuccess: (data) => {
       setHtml(data?.html);
+      setPlainText(data?.plainText);
       setOpen(true);
     },
     onError: (error) => {
@@ -61,6 +78,7 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
           }
 
           setHtml('');
+          setPlainText('');
           mutate();
         }}
         disabled={isPending}
@@ -96,12 +114,43 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
             </div>
           </div>
 
+          <div className="mt-2 flex gap-1">
+            <button
+              className={cn(
+                'rounded-md px-3 py-1 text-sm font-medium transition-colors',
+                activeTab === 'html'
+                  ? 'bg-black text-white'
+                  : 'bg-white text-gray-600 hover:bg-gray-100'
+              )}
+              onClick={() => setActiveTab('html')}
+            >
+              HTML
+            </button>
+            <button
+              className={cn(
+                'rounded-md px-3 py-1 text-sm font-medium transition-colors',
+                activeTab === 'plainText'
+                  ? 'bg-black text-white'
+                  : 'bg-white text-gray-600 hover:bg-gray-100'
+              )}
+              onClick={() => setActiveTab('plainText')}
+            >
+              Plain Text
+            </button>
+          </div>
+
           <div className="shadow-xs flex min-h-[75vh] w-full grow overflow-hidden rounded-xl border border-gray-200 bg-white">
-            <EmailPreviewIFrame
-              wrapperClassName="w-full"
-              className="h-full w-full grow"
-              innerHTML={html}
-            />
+            {activeTab === 'html' ? (
+              <EmailPreviewIFrame
+                wrapperClassName="w-full"
+                className="h-full w-full grow"
+                innerHTML={html}
+              />
+            ) : (
+              <pre className="h-full w-full grow overflow-auto whitespace-pre-wrap p-4 font-mono text-sm text-gray-800">
+                {plainText || 'No plain text content'}
+              </pre>
+            )}
           </div>
         </DialogContent>
       )}

@@ -1,4 +1,5 @@
 import { mergeAttributes, Node } from '@tiptap/core';
+import { plainTextAttributes } from '@/editor/utils/plain-text-attributes';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from './section/section';
 
 export interface SpacerOptions {
@@ -55,6 +56,7 @@ export const Spacer = Node.create<SpacerOptions>({
           };
         },
       },
+      ...plainTextAttributes(),
     };
   },
 

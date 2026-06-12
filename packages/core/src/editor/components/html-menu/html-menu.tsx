@@ -5,6 +5,7 @@ import { useCallback } from 'react';
 import { sticky } from 'tippy.js';
 import { getRenderContainer } from '../../utils/get-render-container';
 import { ShowPopover } from '../show-popover';
+import { PlainTextPopover } from '../plain-text-popover';
 import { EditorBubbleMenuProps } from '../text-menu/text-bubble-menu';
 import { Divider } from '../ui/divider';
 import {
@@ -110,6 +111,26 @@ export function HTMLBubbleMenu(props: EditorBubbleMenuProps) {
           }}
           editor={editor}
         />
+
+        {(() => {
+          const attrs = editor.getAttributes('htmlCodeBlock');
+          return (
+            <>
+              <Divider />
+              <PlainTextPopover
+                editor={editor}
+                skipInPlainText={attrs.skipInPlainText}
+                plainTextOverride={attrs.plainTextOverride}
+                onSkipInPlainTextChange={(v) =>
+                  editor.commands.updateHtmlCodeBlock({ skipInPlainText: v })
+                }
+                onPlainTextOverrideChange={(v) =>
+                  editor.commands.updateHtmlCodeBlock({ plainTextOverride: v })
+                }
+              />
+            </>
+          );
+        })()}
       </TooltipProvider>
     </BubbleMenu>
   );

@@ -1,4 +1,5 @@
 import TiptapHeading from '@tiptap/extension-heading';
+import { plainTextAttributes } from '@/editor/utils/plain-text-attributes';
 import { DEFAULT_SECTION_SHOW_IF_KEY } from '../section/section';
 import {
   AllowedTextDirection,
@@ -50,6 +51,7 @@ export const HeadingExtension = TiptapHeading.extend({
           };
         },
       },
+      ...plainTextAttributes(),
     };
   },
 });

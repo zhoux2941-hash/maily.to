@@ -1,4 +1,5 @@
 import { mergeAttributes, Node } from '@tiptap/core';
+import { plainTextAttributes } from '@/editor/utils/plain-text-attributes';
 import {
   AllowedTextDirection,
   DEFAULT_TEXT_DIRECTION,
@@ -56,6 +57,7 @@ export const Footer = Node.create<FooterOptions>({
           };
         },
       },
+      ...plainTextAttributes(),
     };
   },
 

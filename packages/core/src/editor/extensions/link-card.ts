@@ -1,6 +1,7 @@
 import { mergeAttributes, Node } from '@tiptap/core';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { LinkCardComponent } from '../nodes/link-card';
+import { plainTextAttributes } from '@/editor/utils/plain-text-attributes';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -44,6 +45,7 @@ export const LinkCardExtension = Node.create({
       badgeText: {
         default: '',
       },
+      ...plainTextAttributes(),
     };
   },
 
