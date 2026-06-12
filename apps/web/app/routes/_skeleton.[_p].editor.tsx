@@ -17,15 +17,20 @@ import {
 import { ColorPicker } from '~/components/skeleton/color-picker';
 import { HexColorInput } from 'react-colorful';
 import { SelectNative } from '~/components/skeleton/select-native';
+import { ThemePresetPicker } from '~/components/theme-preset-picker';
 import {
   allowedFallbackFonts,
   DEFAULT_EDITOR_THEME,
   DEFAULT_FONT,
+  DEFAULT_PRESET,
+  deepMergeThemes,
+  getPresetById,
   getMailyCssVariables,
   loadFont,
   type EditorThemeOptions,
   type FallbackFont,
   type FontFormat,
+  type RendererThemeOptions,
 } from '@maily-to/shared';
 import type { Editor as TiptapEditor } from '@tiptap/core';
 import { useMutation } from '@tanstack/react-query';
@@ -33,46 +38,115 @@ import { httpPost } from '~/lib/http';
 import { toast } from 'sonner';
 import type { Route } from './+types/_skeleton.[_p].editor';
 import { Base64 } from 'js-base64';
+import {
+  ThemePresetProvider,
+  useThemePreset,
+} from '~/contexts/theme-preset-context';
 
-const THEME_KEY = 't';
+const PRESET_KEY = 'p';
+const OVERRIDES_KEY = 'o';
+const LEGACY_THEME_KEY = 't';
 
-export function clientLoader(args: Route.ClientLoaderArgs) {
+type SkeletonLoaderData = {
+  presetId: string;
+  overrides?: {
+    editorTheme?: Partial<EditorThemeOptions>;
+    rendererTheme?: Partial<RendererThemeOptions>;
+  };
+};
+
+export function clientLoader(args: Route.ClientLoaderArgs): SkeletonLoaderData {
   const searchParams = new URL(args.request.url).searchParams;
-  const theme = searchParams.get(THEME_KEY);
-  if (!theme) {
-    return { theme: DEFAULT_EDITOR_THEME };
+
+  // New URL schema: ?p=<presetId>&o=<base64overrides>
+  const presetId = searchParams.get(PRESET_KEY);
+  const overridesParam = searchParams.get(OVERRIDES_KEY);
+
+  if (presetId) {
+    let overrides: SkeletonLoaderData['overrides'];
+    if (overridesParam) {
+      try {
+        overrides = JSON.parse(Base64.decode(overridesParam));
+      } catch {
+        // ignore invalid overrides
+      }
+    }
+
+    // Pre-load font if overrides include one
+    if (overrides?.editorTheme?.font?.webFont) {
+      loadFont(overrides.editorTheme.font);
+    }
+
+    return { presetId, overrides };
   }
 
-  const themeOptions = JSON.parse(Base64.decode(theme)) as EditorThemeOptions;
-  if (themeOptions.font?.webFont) {
-    loadFont(themeOptions.font);
+  // Legacy backward compat: ?t=<base64(EditorThemeOptions)>
+  const legacyTheme = searchParams.get(LEGACY_THEME_KEY);
+  if (legacyTheme) {
+    try {
+      const themeOptions = JSON.parse(
+        Base64.decode(legacyTheme)
+      ) as EditorThemeOptions;
+      if (themeOptions.font?.webFont) {
+        loadFont(themeOptions.font);
+      }
+      return {
+        presetId: DEFAULT_PRESET.id,
+        overrides: { editorTheme: themeOptions },
+      };
+    } catch {
+      // ignore invalid legacy theme
+    }
   }
 
-  return { theme: themeOptions };
+  return { presetId: DEFAULT_PRESET.id };
 }
 
 export default function SkeletonEditor(props: Route.ComponentProps) {
   const { loaderData } = props;
-  const [editorTheme, setEditorTheme] = useState<EditorThemeOptions>(
-    loaderData.theme
+
+  return (
+    <ThemePresetProvider
+      initialPresetId={loaderData.presetId}
+      initialOverrides={loaderData.overrides}
+      skipLocalStorage
+    >
+      <SkeletonEditorInner />
+    </ThemePresetProvider>
   );
+}
+
+function SkeletonEditorInner() {
+  const { activePreset, editorTheme, rendererTheme, updateEditorTheme } =
+    useThemePreset();
   const editorRef = useRef<TiptapEditor | null>(null);
 
+  // Sync theme changes to URL
   useEffect(() => {
-    const base64 = Base64.encodeURI(JSON.stringify(editorTheme));
-    window.history.replaceState(
-      {},
-      '',
-      `?${THEME_KEY}=${encodeURIComponent(base64)}`
-    );
-  }, [editorTheme]);
+    const params = new URLSearchParams();
+    params.set(PRESET_KEY, activePreset.id);
+
+    // Only encode overrides if they differ from the preset base
+    const hasOverrides =
+      activePreset.editorTheme !==
+      getPresetById(activePreset.id)?.editorTheme;
+
+    if (hasOverrides) {
+      const overridesPayload = Base64.encodeURI(
+        JSON.stringify({ editorTheme: activePreset.editorTheme })
+      );
+      params.set(OVERRIDES_KEY, overridesPayload);
+    }
+
+    window.history.replaceState({}, '', `?${params.toString()}`);
+  }, [activePreset]);
 
   const { mutateAsync: previewEmail, isPending } = useMutation({
     mutationFn: async () => {
       const json = editorRef.current?.getJSON();
       return httpPost<{ html: string }>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
-        theme: editorTheme,
+        theme: rendererTheme,
       });
     },
     onSuccess: (data) => {
@@ -142,34 +216,41 @@ export default function SkeletonEditor(props: Route.ComponentProps) {
           </Suspense>
         </div>
       </div>
-      <div className="w-xs space-y-10 border-l border-gray-200 px-6 pt-20">
+      <div className="w-xs space-y-10 overflow-y-auto border-l border-gray-200 px-6 pt-6">
+        <div>
+          <h3 className="text-sm font-medium">Theme Preset</h3>
+          <div className="mt-2">
+            <ThemePresetPicker />
+          </div>
+        </div>
+
         <TypographySettings
           fontTheme={editorTheme.font}
           setFontTheme={(fontTheme) =>
-            setEditorTheme({ ...editorTheme, font: fontTheme })
+            updateEditorTheme({ ...editorTheme, font: fontTheme })
           }
         />
 
         <LayoutSettings
           containerTheme={editorTheme.container}
           setContainerTheme={(containerTheme) =>
-            setEditorTheme({ ...editorTheme, container: containerTheme })
+            updateEditorTheme({ ...editorTheme, container: containerTheme })
           }
           bodyTheme={editorTheme.body}
           setBodyTheme={(bodyTheme) =>
-            setEditorTheme({ ...editorTheme, body: bodyTheme })
+            updateEditorTheme({ ...editorTheme, body: bodyTheme })
           }
         />
         <ButtonSettings
           buttonTheme={editorTheme.button}
           setButtonTheme={(buttonTheme) =>
-            setEditorTheme({ ...editorTheme, button: buttonTheme })
+            updateEditorTheme({ ...editorTheme, button: buttonTheme })
           }
         />
         <LinkSettings
           linkTheme={editorTheme.link}
           setLinkTheme={(linkTheme) =>
-            setEditorTheme({ ...editorTheme, link: linkTheme })
+            updateEditorTheme({ ...editorTheme, link: linkTheme })
           }
         />
       </div>

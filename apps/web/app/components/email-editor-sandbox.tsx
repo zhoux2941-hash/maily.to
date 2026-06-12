@@ -10,6 +10,7 @@ import {
 import { useState } from 'react';
 import { useNavigate, useRevalidator } from 'react-router';
 import { toast } from 'sonner';
+import { getMailyCssVariables } from '@maily-to/shared';
 import { cn } from '~/lib/classname';
 import { FetchError, httpPost } from '~/lib/http';
 import type { Database } from '~/types/database';
@@ -20,6 +21,8 @@ import { PreviewEmailDialog } from './preview-email-dialog';
 import { PreviewTextInfo } from './preview-text-info';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
+import { ThemePresetPicker } from './theme-preset-picker';
+import { useThemePreset } from '~/contexts/theme-preset-context';
 import defaultEmailJSON from '~/lib/default-editor-json.json';
 import {
   ApiKeyConfigDialog,
@@ -48,6 +51,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const { data: apiKeyConfig } = useQuery(apiKeyQueryOptions());
+  const { editorTheme, rendererTheme } = useThemePreset();
 
   const [subject, setSubject] = useState(template?.title || '');
   const [previewText, setPreviewText] = useState(template?.preview_text || '');
@@ -93,14 +97,16 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           to,
           replyTo,
           content: JSON.stringify(json),
+          theme: rendererTheme,
         });
       },
     });
 
   return (
-    <>
+    <div style={getMailyCssVariables(editorTheme)}>
       <div className="max-w-[calc(600px+80px)]! mx-auto mb-8 flex items-center justify-between gap-1.5 px-10 pt-5">
         <div className="flex items-center gap-1.5">
+          <ThemePresetPicker />
           <ApiKeyConfigDialog
             apiKey={apiKeyConfig?.apiKey}
             provider={apiKeyConfig?.provider}
@@ -109,8 +115,13 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             subject={subject}
             previewText={previewText}
             editor={editor}
+            theme={rendererTheme}
           />
-          <CopyEmailHtml previewText={previewText} editor={editor} />
+          <CopyEmailHtml
+            previewText={previewText}
+            editor={editor}
+            theme={rendererTheme}
+          />
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
@@ -321,6 +332,6 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
         setEditor={setEditor}
         autofocus={autofocus}
       />
-    </>
+    </div>
   );
 }

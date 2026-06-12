@@ -200,6 +200,24 @@ export const DEFAULT_RENDERER_THEME: RendererThemeOptions = {
   font: DEFAULT_FONT,
 };
 
+/**
+ * A theme preset bundles both editor and renderer theme definitions.
+ * This ensures a single preset selection flows through the entire pipeline:
+ * editor UI (CSS variables) → preview → copy HTML → send email.
+ */
+export interface ThemePreset {
+  /** Stable identifier. Built-ins: 'default', 'dark', 'minimal', 'bold', 'newsletter' */
+  id: string;
+  /** Human-readable display name */
+  name: string;
+  /** Editor-level theme (container, body, button, link, font) */
+  editorTheme: EditorThemeOptions;
+  /** Renderer-level additions (colors, fontSize). Merged on top of DEFAULT_RENDERER_THEME */
+  rendererTheme?: Partial<RendererThemeOptions>;
+  /** Whether this is a built-in preset (cannot be deleted) */
+  isBuiltIn: boolean;
+}
+
 export const DEFAULT_EDITOR_THEME: EditorThemeOptions = {
   container: {
     backgroundColor: '#ffffff',

@@ -13,11 +13,13 @@ import { useState } from 'react';
 import { EmailPreviewIFrame } from './email-preview-iframe';
 import { EyeIcon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
+import type { RendererThemeOptions } from '@maily-to/shared';
 
 type PreviewEmailDialogProps = {
   subject?: string;
   previewText?: string;
   editor: Editor | null;
+  theme?: Partial<RendererThemeOptions>;
 };
 
 type PreviewEmailResponse = {
@@ -25,7 +27,7 @@ type PreviewEmailResponse = {
 };
 
 export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
-  const { subject = '', previewText = '', editor } = props;
+  const { subject = '', previewText = '', editor, theme } = props;
 
   const [open, setOpen] = useState(false);
   const [html, setHtml] = useState('');
@@ -36,6 +38,7 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
         previewText,
+        theme,
       });
     },
     onSuccess: (data) => {

@@ -5,6 +5,7 @@ import { apiConfigCookie } from '~/lib/api-config.server';
 import { json } from '~/lib/response';
 import { render } from '@maily-to/render';
 import { Resend } from 'resend';
+import { RENDERER_THEME_SCHEMA } from './api.v1.emails.preview';
 
 export async function action(args: Route.ActionArgs) {
   const { request } = args;
@@ -20,6 +21,7 @@ export async function action(args: Route.ActionArgs) {
     replyTo: z.string(),
     to: z.string().min(1, 'Please provide a valid email'),
     content: z.string().min(1, 'Please provide a content'),
+    theme: RENDERER_THEME_SCHEMA.optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -41,10 +43,11 @@ export async function action(args: Route.ActionArgs) {
     );
   }
 
-  const { content, previewText, from, to, replyTo, subject } = bodyData;
+  const { content, previewText, from, to, replyTo, subject, theme } = bodyData;
   const jsonContent = JSON.parse(content);
   const html = await render(jsonContent, {
     preview: previewText,
+    theme,
   });
 
   const resend = new Resend(apiKey);

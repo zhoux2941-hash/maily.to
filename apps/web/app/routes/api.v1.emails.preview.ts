@@ -57,6 +57,44 @@ export const DEFAULT_EDITOR_THEME_SCHEMA = z.object({
     .nullable(),
 });
 
+/**
+ * Full renderer theme schema that extends the editor theme with colors and fontSize.
+ */
+export const RENDERER_THEME_SCHEMA = DEFAULT_EDITOR_THEME_SCHEMA.extend({
+  colors: z
+    .object({
+      heading: z.string().optional(),
+      paragraph: z.string().optional(),
+      horizontal: z.string().optional(),
+      footer: z.string().optional(),
+      blockquoteBorder: z.string().optional(),
+      codeBackground: z.string().optional(),
+      codeText: z.string().optional(),
+      linkCardTitle: z.string().optional(),
+      linkCardDescription: z.string().optional(),
+      linkCardBadgeText: z.string().optional(),
+      linkCardBadgeBackground: z.string().optional(),
+      linkCardSubTitle: z.string().optional(),
+    })
+    .optional(),
+  fontSize: z
+    .object({
+      paragraph: z
+        .object({
+          size: z.string().optional(),
+          lineHeight: z.string().optional(),
+        })
+        .optional(),
+      footer: z
+        .object({
+          size: z.string().optional(),
+          lineHeight: z.string().optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+});
+
 export async function action(args: Route.ActionArgs) {
   const { request } = args;
   if (request.method !== 'POST') {
@@ -67,7 +105,7 @@ export async function action(args: Route.ActionArgs) {
   const schema = z.object({
     previewText: z.string().optional(),
     content: z.any(),
-    theme: DEFAULT_EDITOR_THEME_SCHEMA.optional(),
+    theme: RENDERER_THEME_SCHEMA.optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
