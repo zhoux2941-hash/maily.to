@@ -12,6 +12,7 @@ export const columns: BlockItem = {
   description: 'Add columns to email.',
   searchTerms: ['layout', 'columns'],
   icon: <ColumnsIcon className="mly:h-4 mly:w-4" />,
+  blockType: 'columns',
   command: ({ editor, range }) => {
     // @ts-ignore
     editor
@@ -30,6 +31,7 @@ export const section: BlockItem = {
   description: 'Add a section to email.',
   searchTerms: ['layout', 'section'],
   icon: <RectangleHorizontal className="mly:h-4 mly:w-4" />,
+  blockType: 'section',
   command: ({ editor, range }) => {
     // @ts-ignore
     editor.chain().focus().deleteRange(range).setSection().run();
@@ -41,6 +43,7 @@ export const repeat: BlockItem = {
   description: 'Loop over an array of items.',
   searchTerms: ['repeat', 'for', 'loop'],
   icon: <Repeat2 className="mly:h-4 mly:w-4" />,
+  blockType: 'repeat',
   command: ({ editor, range }) => {
     // @ts-ignore
     editor.chain().focus().deleteRange(range).setRepeat().run();
@@ -52,6 +55,7 @@ export const spacer: BlockItem = {
   description: 'Add space between blocks.',
   searchTerms: ['space', 'gap', 'divider'],
   icon: <MoveVertical className="mly:h-4 mly:w-4" />,
+  blockType: 'spacer',
   command: ({ editor, range }) => {
     // @ts-ignore
     editor.chain().focus().deleteRange(range).setSpacer({ height: 'sm' }).run();
@@ -63,6 +67,7 @@ export const divider: BlockItem = {
   description: 'Add a horizontal divider.',
   searchTerms: ['divider', 'line'],
   icon: <Minus className="mly:h-4 mly:w-4" />,
+  blockType: 'horizontalRule',
   command: ({ editor, range }) => {
     // @ts-ignore
     editor.chain().focus().deleteRange(range).setHorizontalRule().run();

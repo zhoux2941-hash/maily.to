@@ -1,14 +1,17 @@
 import { BlockGroupItem, BlockItem } from '@/blocks';
+import { canInsertBlockType } from '@maily-to/shared';
+import type { BlockPolicy } from '@maily-to/shared';
 import { Editor } from '@tiptap/core';
 
 type SlashCommandFilterOptions = {
   readonly groups: BlockGroupItem[];
   query: string;
   editor: Editor;
+  blockPolicy?: BlockPolicy;
 };
 
 export function filterSlashCommands(options: SlashCommandFilterOptions) {
-  const { groups, query, editor } = options;
+  const { groups, query, editor, blockPolicy } = options;
   const newGroups = [...groups];
   let searchQuery = query?.toLowerCase();
 
@@ -24,7 +27,10 @@ export function filterSlashCommands(options: SlashCommandFilterOptions) {
       // headers.something -> headers. -> something (remainingSearch)
       const remainingSearch = searchQuery.slice(match.length);
       const filteredCommands = subCommandGroup.commands.filter(
-        (item) => !remainingSearch || isCommandMatch(item, remainingSearch)
+        (item) =>
+          !remainingSearch || isCommandMatch(item, remainingSearch)
+      ).filter(
+        (item) => !isBlockDisallowedByPolicy(item, editor, blockPolicy)
       );
 
       return filteredCommands.length
@@ -43,7 +49,7 @@ export function filterSlashCommands(options: SlashCommandFilterOptions) {
       return {
         ...group,
         commands: group.commands.flatMap((item) =>
-          processCommand({ item, search: searchQuery, editor })
+          processCommand({ item, search: searchQuery, editor, blockPolicy })
         ),
       };
     })
@@ -94,13 +100,47 @@ type ProcessCommandOptions = {
   item: BlockItem;
   search: string;
   editor: Editor;
+  blockPolicy?: BlockPolicy;
 };
 
+/**
+ * Check whether a block item is disallowed by the current block policy.
+ * Returns true if the block should be hidden from the menu.
+ */
+function isBlockDisallowedByPolicy(
+  item: BlockItem,
+  editor: Editor,
+  blockPolicy?: BlockPolicy
+): boolean {
+  if (!blockPolicy || !item.blockType) {
+    return false;
+  }
+
+  // For sub-command groups, check if all children are disallowed
+  if (isSubCommand(item)) {
+    return item.commands.every((child) =>
+      isBlockDisallowedByPolicy(child, editor, blockPolicy)
+    );
+  }
+
+  try {
+    const doc = editor.getJSON();
+    return !canInsertBlockType(item.blockType, doc, blockPolicy);
+  } catch {
+    return false;
+  }
+}
+
 function processCommand(options: ProcessCommandOptions): BlockItem[] {
-  const { item, search, editor } = options;
+  const { item, search, editor, blockPolicy } = options;
 
   const show = item?.render?.(editor);
   if (show === null) {
+    return [];
+  }
+
+  // Filter out blocks disallowed by the template block policy
+  if (isBlockDisallowedByPolicy(item, editor, blockPolicy)) {
     return [];
   }
 

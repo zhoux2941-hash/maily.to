@@ -1,5 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { Editor, FocusPosition } from '@tiptap/core';
+import type { BlockPolicy } from '@maily-to/shared';
+import { validateBlockPolicy } from '@maily-to/shared';
 import {
   FileCogIcon,
   Loader2Icon,
@@ -40,10 +42,11 @@ type EmailEditorSandboxProps = {
   template?: Database['public']['Tables']['mails']['Row'];
   showSaveButton?: boolean;
   autofocus?: FocusPosition;
+  blockPolicy?: BlockPolicy;
 };
 
 export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
-  const { template, showSaveButton = true, autofocus } = props;
+  const { template, showSaveButton = true, autofocus, blockPolicy } = props;
 
   const navigate = useNavigate();
   const revalidator = useRevalidator();
@@ -86,6 +89,18 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           throw new FetchError(400, 'Editor content is empty');
         }
 
+        // Validate document against block policy before sending
+        if (blockPolicy) {
+          const violations = validateBlockPolicy(json, blockPolicy);
+          if (violations.length > 0) {
+            const messages = violations.map((v) => v.message).join('\n');
+            throw new FetchError(
+              400,
+              `Block policy violations must be resolved before sending:\n${messages}`
+            );
+          }
+        }
+
         return httpPost(`/api/v1/emails/send`, {
           subject,
           previewText,
@@ -93,6 +108,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           to,
           replyTo,
           content: JSON.stringify(json),
+          blockPolicy: blockPolicy || undefined,
         });
       },
     });
@@ -320,6 +336,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
         defaultContent={template?.content || JSON.stringify(defaultEmailJSON)}
         setEditor={setEditor}
         autofocus={autofocus}
+        blockPolicy={blockPolicy}
       />
     </>
   );

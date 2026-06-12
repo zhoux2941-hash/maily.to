@@ -7,6 +7,7 @@ export const image: BlockItem = {
   description: 'Full width image',
   searchTerms: ['image'],
   icon: <ImageIcon className="mly:h-4 mly:w-4" />,
+  blockType: 'image',
   command: ({ editor, range }) => {
     // @ts-ignore
     editor.chain().focus().deleteRange(range).setImage({ src: '' }).run();
@@ -18,6 +19,7 @@ export const logo: BlockItem = {
   description: 'Add your brand logo',
   searchTerms: ['image', 'logo'],
   icon: <ImageIcon className="mly:h-4 mly:w-4" />,
+  blockType: 'logo',
   command: ({ editor, range }) => {
     // @ts-ignore
     editor.chain().focus().deleteRange(range).setLogoImage({ src: '' }).run();
@@ -29,6 +31,7 @@ export const inlineImage: BlockItem = {
   description: 'Inline image',
   searchTerms: ['image', 'inline'],
   icon: <ImageIcon className="mly:h-4 mly:w-4" />,
+  blockType: 'inlineImage',
   command: ({ editor, range }) => {
     // @ts-ignore
     editor

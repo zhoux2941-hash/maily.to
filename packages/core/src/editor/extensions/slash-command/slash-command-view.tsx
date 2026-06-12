@@ -3,6 +3,7 @@ import { cn } from '@/editor/utils/classname';
 import { Editor, Range } from '@tiptap/core';
 import { ReactRenderer } from '@tiptap/react';
 import { SuggestionOptions } from '@tiptap/suggestion';
+import type { BlockPolicy } from '@maily-to/shared';
 import {
   forwardRef,
   Fragment,
@@ -259,11 +260,12 @@ const CommandList = forwardRef<unknown, CommandListProps>((props, ref) => {
 });
 
 export function getSlashCommandSuggestions(
-  groups: BlockGroupItem[] = DEFAULT_SLASH_COMMANDS
+  groups: BlockGroupItem[] = DEFAULT_SLASH_COMMANDS,
+  blockPolicy?: BlockPolicy
 ): Omit<SuggestionOptions, 'editor'> {
   return {
     items: ({ query, editor }) => {
-      return filterSlashCommands({ query, editor, groups });
+      return filterSlashCommands({ query, editor, groups, blockPolicy });
     },
     allow: ({ editor }) => {
       const isInsideHTMLCodeBlock = editor.isActive('htmlCodeBlock');

@@ -54,12 +54,17 @@ export function TurnIntoBlock(props: TurnIntoBlockProps) {
       >
         {options.map((option, index) => {
           if (isOption(option)) {
+            const isDisabled = option.disabled();
             return (
               <BaseButton
                 key={option.id}
                 onClick={option.onClick}
                 variant="ghost"
-                className="mly:mb-0.5 mly:h-auto mly:justify-start mly:gap-2 mly:rounded! mly:px-2 mly:py-1 mly:text-sm mly:font-normal mly:text-midnight-gray"
+                disabled={isDisabled}
+                className={cn(
+                  'mly:mb-0.5 mly:h-auto mly:justify-start mly:gap-2 mly:rounded! mly:px-2 mly:py-1 mly:text-sm mly:font-normal mly:text-midnight-gray',
+                  isDisabled && 'mly:opacity-40 mly:cursor-not-allowed'
+                )}
               >
                 <option.icon className="mly:size-[15px] mly:shrink-0" />
                 {option.label}

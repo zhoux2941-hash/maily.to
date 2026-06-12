@@ -12,6 +12,12 @@ export type BlockItem = {
   icon?: JSX.Element;
   render?: (editor: Editor) => JSX.Element | null | true;
   preview?: string | ((editor: Editor) => JSX.Element | null);
+  /**
+   * The block type identifier used for block policy enforcement.
+   * Maps this slash command item to a node type (e.g., 'heading', 'image')
+   * or a semantic tag for composite snippets (e.g., 'header-component').
+   */
+  blockType?: string;
 } & (
   | {
       command: (options: CommandProps) => void;

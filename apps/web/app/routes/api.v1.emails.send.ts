@@ -1,9 +1,13 @@
 import { z } from 'zod';
-import type { Route } from './+types/api.v1.emails.preview';
+import type { Route } from './+types/api.v1.emails.send';
 import { serializeZodError } from '~/lib/errors';
 import { apiConfigCookie } from '~/lib/api-config.server';
 import { json } from '~/lib/response';
 import { render } from '@maily-to/render';
+import {
+  BlockPolicySchema,
+  validateBlockPolicy,
+} from '@maily-to/shared';
 import { Resend } from 'resend';
 
 export async function action(args: Route.ActionArgs) {
@@ -20,6 +24,7 @@ export async function action(args: Route.ActionArgs) {
     replyTo: z.string(),
     to: z.string().min(1, 'Please provide a valid email'),
     content: z.string().min(1, 'Please provide a content'),
+    blockPolicy: BlockPolicySchema.optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -41,8 +46,24 @@ export async function action(args: Route.ActionArgs) {
     );
   }
 
-  const { content, previewText, from, to, replyTo, subject } = bodyData;
+  const { content, previewText, from, to, replyTo, subject, blockPolicy } = bodyData;
   const jsonContent = JSON.parse(content);
+
+  // Server-side block policy validation before sending
+  if (blockPolicy) {
+    const violations = validateBlockPolicy(jsonContent, blockPolicy);
+    if (violations.length > 0) {
+      return json(
+        {
+          message: 'Block policy violations',
+          errors: violations.map((v) => v.message),
+          violations,
+        },
+        { status: 400 }
+      );
+    }
+  }
+
   const html = await render(jsonContent, {
     preview: previewText,
   });

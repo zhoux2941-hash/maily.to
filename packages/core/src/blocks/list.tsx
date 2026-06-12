@@ -6,6 +6,7 @@ export const bulletList: BlockItem = {
   description: 'Create a simple bullet list.',
   searchTerms: ['unordered', 'point'],
   icon: <List className="mly:h-4 mly:w-4" />,
+  blockType: 'bulletList',
   command: ({ editor, range }) => {
     // @ts-ignore
     editor.chain().focus().deleteRange(range).toggleBulletList().run();
@@ -17,6 +18,7 @@ export const orderedList: BlockItem = {
   description: 'Create a list with numbering.',
   searchTerms: ['ordered'],
   icon: <ListOrdered className="mly:h-4 mly:w-4" />,
+  blockType: 'orderedList',
   command: ({ editor, range }) => {
     // @ts-ignore
     editor.chain().focus().deleteRange(range).toggleOrderedList().run();
