@@ -7,7 +7,7 @@ import { serializeZodError } from '~/lib/errors';
 export async function action(args: Route.ActionArgs) {
   const { request, params } = args;
   if (!['POST', 'DELETE'].includes(request.method)) {
-    return { status: 405, message: 'Method Not Allowed', errors: [] };
+    return json({ status: 405, message: 'Method Not Allowed', errors: [] }, { status: 405 });
   }
 
   const headers = new Headers();
@@ -24,17 +24,14 @@ export async function action(args: Route.ActionArgs) {
         message: 'Unauthorized',
         errors: ['Unauthorized'],
       },
-      {
-        status: 401,
-      }
+      { status: 401 }
     );
   }
 
   const paramsSchema = z.object({
     templateId: z.string(),
   });
-  const { data: paramsData, error: paramsError } =
-    paramsSchema.safeParse(params);
+  const { data: paramsData, error: paramsError } = paramsSchema.safeParse(params);
   if (paramsError) {
     return serializeZodError(paramsError);
   }
@@ -44,7 +41,11 @@ export async function action(args: Route.ActionArgs) {
   if (request.method === 'POST') {
     const body = await request.json();
     const schema = z.object({
+      // Shared fields (template shell)
       title: z.string().trim().min(3),
+      // Locale-private fields
+      locale: z.string().trim().optional(),
+      subject: z.string().trim().optional(),
       previewText: z.string().trim().optional(),
       content: z.string(),
     });
@@ -54,48 +55,82 @@ export async function action(args: Route.ActionArgs) {
       return serializeZodError(error);
     }
 
+    // 1. Verify template ownership
     const { data: template } = await supabase
-      .from('mails')
+      .from('templates')
       .select('*')
       .eq('id', templateId)
       .eq('user_id', user.id)
       .single();
 
     if (!template) {
-      return json(
-        { errors: [], message: 'Template not found', status: 404 },
-        { status: 404 }
-      );
+      return json({ errors: [], message: 'Template not found', status: 404 }, { status: 404 });
     }
 
-    const { title, previewText, content } = data;
-    const { error: updateError } = await supabase
-      .from('mails')
-      .update({ title, preview_text: previewText, content })
+    // 2. Update shared fields on template shell
+    const { error: templateError } = await supabase
+      .from('templates')
+      .update({
+        title: data.title,
+        updated_at: new Date().toISOString(),
+      })
       .eq('id', templateId)
-      .eq('user_id', user.id)
+      .eq('user_id', user.id);
+
+    if (templateError) {
+      return json({ errors: [], message: 'Failed to update template', status: 500 }, { status: 500 });
+    }
+
+    // 3. Update locale-private fields on the variant
+    const locale = data.locale || template.default_locale;
+
+    const { data: variant } = await supabase
+      .from('template_variants')
+      .select('*')
+      .eq('template_id', templateId)
+      .eq('locale', locale)
       .single();
 
-    if (updateError) {
-      return json(
-        { errors: [], message: 'Failed to update template', status: 500 },
-        { status: 500 }
-      );
+    if (variant) {
+      const variantUpdate: Record<string, unknown> = {
+        updated_at: new Date().toISOString(),
+        content: JSON.parse(data.content),
+      };
+      if (data.subject !== undefined) variantUpdate.subject = data.subject;
+      if (data.previewText !== undefined) variantUpdate.preview_text = data.previewText;
+
+      const { error: variantError } = await supabase
+        .from('template_variants')
+        .update(variantUpdate)
+        .eq('id', variant.id);
+
+      if (variantError) {
+        return json({ errors: [], message: 'Failed to update variant', status: 500 }, { status: 500 });
+      }
+
+      // Create version entry
+      await supabase.from('template_variant_versions').insert({
+        variant_id: variant.id,
+        content: JSON.parse(data.content),
+        preview_text: data.previewText ?? variant.preview_text,
+        subject: data.subject ?? variant.subject,
+        scene_datasets: variant.scene_datasets,
+        plain_text_strategy: variant.plain_text_strategy,
+        change_summary: 'Manual update',
+      });
     }
 
     return { status: 'ok' };
   } else if (request.method === 'DELETE') {
+    // DELETE: cascading delete via FK handles variants and versions
     const { error } = await supabase
-      .from('mails')
+      .from('templates')
       .delete()
       .eq('id', templateId)
       .eq('user_id', user.id);
 
     if (error) {
-      return json(
-        { errors: [], message: 'Failed to delete template', status: 500 },
-        { status: 500 }
-      );
+      return json({ errors: [], message: 'Failed to delete template', status: 500 }, { status: 500 });
     }
 
     return { status: 'ok' };

@@ -7,10 +7,17 @@ import { useCopyToClipboard } from '~/hooks/use-copy-to-clipboard';
 import { cn } from '~/lib/classname';
 import { isSafari } from '~/lib/detect-browser';
 import { httpPost } from '~/lib/http';
+import type { PlainTextStrategy } from '~/lib/locale-boundary';
 
 type CopyEmailHtmlProps = {
   previewText?: string;
   editor: Editor | null;
+  /** Active locale */
+  locale?: string;
+  /** Per-locale plain text strategy */
+  plainTextStrategy?: PlainTextStrategy | null;
+  /** Shared theme */
+  theme?: any;
 };
 
 type PreviewEmailResponse = {
@@ -18,7 +25,7 @@ type PreviewEmailResponse = {
 };
 
 export function CopyEmailHtml(props: CopyEmailHtmlProps) {
-  const { previewText = '', editor } = props;
+  const { previewText = '', editor, locale, plainTextStrategy, theme } = props;
 
   const [_, copy] = useCopyToClipboard();
   const [isCopied, setIsCopied] = useState(false);
@@ -29,6 +36,9 @@ export function CopyEmailHtml(props: CopyEmailHtmlProps) {
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
         previewText,
+        locale,
+        theme,
+        plainTextStrategy,
       });
     },
   });

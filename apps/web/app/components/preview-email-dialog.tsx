@@ -13,11 +13,18 @@ import { useState } from 'react';
 import { EmailPreviewIFrame } from './email-preview-iframe';
 import { EyeIcon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
+import type { PlainTextStrategy } from '~/lib/locale-boundary';
 
 type PreviewEmailDialogProps = {
   subject?: string;
   previewText?: string;
   editor: Editor | null;
+  /** Active locale for locale-aware rendering */
+  locale?: string;
+  /** Per-locale plain text strategy */
+  plainTextStrategy?: PlainTextStrategy | null;
+  /** Shared theme */
+  theme?: any;
 };
 
 type PreviewEmailResponse = {
@@ -25,7 +32,14 @@ type PreviewEmailResponse = {
 };
 
 export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
-  const { subject = '', previewText = '', editor } = props;
+  const {
+    subject = '',
+    previewText = '',
+    editor,
+    locale,
+    plainTextStrategy,
+    theme,
+  } = props;
 
   const [open, setOpen] = useState(false);
   const [html, setHtml] = useState('');
@@ -36,13 +50,16 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
         previewText,
+        locale,
+        theme,
+        plainTextStrategy,
       });
     },
     onSuccess: (data) => {
       setHtml(data?.html);
       setOpen(true);
     },
-    onError: (error) => {
+    onError: (error: any) => {
       toast.error(error?.message || 'Failed to preview email');
     },
   });
@@ -79,6 +96,7 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
             <DialogTitle>Preview Email</DialogTitle>
             <DialogDescription>
               Preview of the email that end users will receive
+              {locale ? ` (${locale})` : ''}
             </DialogDescription>
           </DialogHeader>
 

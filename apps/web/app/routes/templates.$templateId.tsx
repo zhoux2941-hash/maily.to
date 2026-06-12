@@ -3,47 +3,27 @@ import { redirect, type MetaFunction } from 'react-router';
 import { createSupabaseServerClient } from '~/lib/supabase/server';
 import { EmailEditorSandbox } from '~/components/email-editor-sandbox';
 import { mergeRouteModuleMeta } from '~/lib/merge-meta';
+import { mapTemplateRow, mapVariantRow } from '~/lib/locale-boundary';
 
 export const meta: Route.MetaFunction = mergeRouteModuleMeta((args) => {
-  const { template } = args.data;
+  const { templateData } = args.data;
 
-  const title = template ? `${template?.title} | Maily` : 'Template | Maily';
-  const description = template
-    ? `Edit your template: ${template?.title}`
+  const title = templateData
+    ? `${templateData.template.title} | Maily`
+    : 'Template | Maily';
+  const description = templateData
+    ? `Edit your template: ${templateData.template.title}`
     : 'Edit your template.';
 
   return [
-    { title: title },
-    {
-      name: 'description',
-      content: description,
-    },
-    {
-      name: 'twitter:title',
-      content: title,
-    },
-    {
-      name: 'twitter:description',
-      content: description,
-    },
-    {
-      name: 'og:title',
-      content: title,
-    },
-    {
-      name: 'og:description',
-      content: description,
-    },
-
-    // no index
-    {
-      name: 'robots',
-      content: 'noindex',
-    },
-    {
-      name: 'googlebot',
-      content: 'noindex',
-    },
+    { title },
+    { name: 'description', content: description },
+    { name: 'twitter:title', content: title },
+    { name: 'twitter:description', content: description },
+    { name: 'og:title', content: title },
+    { name: 'og:description', content: description },
+    { name: 'robots', content: 'noindex' },
+    { name: 'googlebot', content: 'noindex' },
   ];
 });
 
@@ -62,8 +42,9 @@ export async function loader(args: Route.LoaderArgs) {
     throw redirect('/login', { headers });
   }
 
+  // Fetch template shell
   const { data: template } = await supabase
-    .from('mails')
+    .from('templates')
     .select('*')
     .eq('id', templateId)
     .eq('user_id', user.id)
@@ -73,14 +54,30 @@ export async function loader(args: Route.LoaderArgs) {
     throw redirect('/templates');
   }
 
-  return { template };
+  // Fetch all locale variants
+  const { data: variants } = await supabase
+    .from('template_variants')
+    .select('*')
+    .eq('template_id', templateId)
+    .order('locale');
+
+  const templateData = {
+    template: mapTemplateRow(template),
+    variants: (variants || []).map(mapVariantRow),
+  };
+
+  return { templateData };
 }
 
 export default function TemplatePage(props: Route.ComponentProps) {
   const { loaderData } = props;
-  const { template } = loaderData;
+  const { templateData } = loaderData;
 
   return (
-    <EmailEditorSandbox key={template.id} template={template} autofocus="end" />
+    <EmailEditorSandbox
+      key={templateData.template.id}
+      templateData={templateData}
+      autofocus="end"
+    />
   );
 }

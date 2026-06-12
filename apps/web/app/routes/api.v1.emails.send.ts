@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import type { Route } from './+types/api.v1.emails.preview';
+import type { Route } from './+types/api.v1.emails.send';
 import { serializeZodError } from '~/lib/errors';
 import { apiConfigCookie } from '~/lib/api-config.server';
 import { json } from '~/lib/response';
 import { render } from '@maily-to/render';
 import { Resend } from 'resend';
+import { PLAIN_TEXT_STRATEGY_SCHEMA } from './api.v1.emails.preview';
 
 export async function action(args: Route.ActionArgs) {
   const { request } = args;
@@ -20,6 +21,10 @@ export async function action(args: Route.ActionArgs) {
     replyTo: z.string(),
     to: z.string().min(1, 'Please provide a valid email'),
     content: z.string().min(1, 'Please provide a content'),
+    // Locale-aware additions
+    locale: z.string().optional(),
+    theme: z.any().optional(),
+    plainTextStrategy: PLAIN_TEXT_STRATEGY_SCHEMA,
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -45,6 +50,7 @@ export async function action(args: Route.ActionArgs) {
   const jsonContent = JSON.parse(content);
   const html = await render(jsonContent, {
     preview: previewText,
+    theme: bodyData.theme,
   });
 
   const resend = new Resend(apiKey);

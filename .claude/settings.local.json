@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3:*)",
+      "Bash(npx tsc:*)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm typecheck:*)",
+      "Bash(grep -A 20 \"variants.$variantId.ts\\(92\")",
+      "Bash(pnpm -r --filter=\"./packages/*\" build)",
+      "Bash(pnpm build:*)",
+      "Bash(pnpm vitest:*)"
+    ]
+  }
+}
