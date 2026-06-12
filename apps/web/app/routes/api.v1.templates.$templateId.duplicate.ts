@@ -61,6 +61,7 @@ export async function action(args: Route.ActionArgs) {
       title: `[DUPLICATE] ${template.title}`,
       preview_text: template.preview_text,
       content: template.content,
+      test_profiles: template.test_profiles,
       user_id: user.id,
     })
     .select()

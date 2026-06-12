@@ -3,6 +3,7 @@ import type { Route } from './+types/api.v1.templates._index';
 import { z } from 'zod';
 import { json } from '~/lib/response';
 import { serializeZodError } from '~/lib/errors';
+import { testProfilesSchema } from '~/lib/test-profile';
 
 export async function action(args: Route.ActionArgs) {
   const { request } = args;
@@ -33,6 +34,7 @@ export async function action(args: Route.ActionArgs) {
     title: z.string().trim().min(3),
     previewText: z.string().trim().optional(),
     content: z.string(),
+    testProfiles: testProfilesSchema.optional(),
   });
 
   const { data, error } = schema.safeParse(body);
@@ -40,10 +42,16 @@ export async function action(args: Route.ActionArgs) {
     return serializeZodError(error);
   }
 
-  const { title, previewText, content } = data;
+  const { title, previewText, content, testProfiles } = data;
   const { error: insertError, data: insertData } = await supabase
     .from('mails')
-    .insert({ title, preview_text: previewText, content, user_id: user.id })
+    .insert({
+      title,
+      preview_text: previewText,
+      content,
+      test_profiles: testProfiles ?? null,
+      user_id: user.id,
+    })
     .select()
     .single();
   if (insertError) {

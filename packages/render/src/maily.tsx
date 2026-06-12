@@ -21,6 +21,7 @@ import { renderAsync as reactEmailRenderAsync } from '@react-email/render';
 import type { JSONContent } from '@tiptap/core';
 import { deepMerge } from '@antfu/utils';
 import { generateKey } from './utils';
+import { collectTemplateSchema, type TemplateSchema } from './schema';
 import type { MetaDescriptors } from './meta';
 import { meta } from './meta';
 import { parse } from 'node-html-parser';
@@ -423,6 +424,16 @@ export class Maily {
     });
 
     return links;
+  }
+
+  /**
+   * `getSchema` collects every dynamic field the renderer will try to resolve
+   * (top-level variables, `repeat` array keys with their per-item fields, and
+   * `show if` conditions) by walking the document JSON. Mirrors the resolution
+   * logic used during rendering.
+   */
+  getSchema(): TemplateSchema {
+    return collectTemplateSchema(this.content);
   }
 
   private isValidUrl(href: string) {

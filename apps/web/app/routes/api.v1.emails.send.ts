@@ -20,6 +20,8 @@ export async function action(args: Route.ActionArgs) {
     replyTo: z.string(),
     to: z.string().min(1, 'Please provide a valid email'),
     content: z.string().min(1, 'Please provide a content'),
+    variableValues: z.record(z.string()).optional(),
+    payloadValues: z.record(z.any()).optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -41,10 +43,21 @@ export async function action(args: Route.ActionArgs) {
     );
   }
 
-  const { content, previewText, from, to, replyTo, subject } = bodyData;
+  const {
+    content,
+    previewText,
+    from,
+    to,
+    replyTo,
+    subject,
+    variableValues,
+    payloadValues,
+  } = bodyData;
   const jsonContent = JSON.parse(content);
   const html = await render(jsonContent, {
     preview: previewText,
+    variableValues,
+    payloadValues,
   });
 
   const resend = new Resend(apiKey);

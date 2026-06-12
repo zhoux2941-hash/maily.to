@@ -18,6 +18,9 @@ type PreviewEmailDialogProps = {
   subject?: string;
   previewText?: string;
   editor: Editor | null;
+  variableValues?: Record<string, string>;
+  payloadValues?: Record<string, any>;
+  ensureValid?: () => boolean;
 };
 
 type PreviewEmailResponse = {
@@ -25,7 +28,14 @@ type PreviewEmailResponse = {
 };
 
 export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
-  const { subject = '', previewText = '', editor } = props;
+  const {
+    subject = '',
+    previewText = '',
+    editor,
+    variableValues,
+    payloadValues,
+    ensureValid,
+  } = props;
 
   const [open, setOpen] = useState(false);
   const [html, setHtml] = useState('');
@@ -36,6 +46,8 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
         previewText,
+        variableValues,
+        payloadValues,
       });
     },
     onSuccess: (data) => {
@@ -57,6 +69,10 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
 
           if (!editor) {
             toast.error('No email content to preview');
+            return;
+          }
+
+          if (ensureValid && !ensureValid()) {
             return;
           }
 

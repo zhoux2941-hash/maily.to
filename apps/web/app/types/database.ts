@@ -15,6 +15,7 @@ export interface Database {
           created_at: string | null
           id: string
           preview_text: string | null
+          test_profiles: Json | null
           title: string
           updated_at: string | null
           user_id: string
@@ -24,6 +25,7 @@ export interface Database {
           created_at?: string | null
           id?: string
           preview_text?: string | null
+          test_profiles?: Json | null
           title: string
           updated_at?: string | null
           user_id: string
@@ -33,6 +35,7 @@ export interface Database {
           created_at?: string | null
           id?: string
           preview_text?: string | null
+          test_profiles?: Json | null
           title?: string
           updated_at?: string | null
           user_id?: string

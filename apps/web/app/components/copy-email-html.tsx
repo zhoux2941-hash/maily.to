@@ -11,6 +11,9 @@ import { httpPost } from '~/lib/http';
 type CopyEmailHtmlProps = {
   previewText?: string;
   editor: Editor | null;
+  variableValues?: Record<string, string>;
+  payloadValues?: Record<string, any>;
+  ensureValid?: () => boolean;
 };
 
 type PreviewEmailResponse = {
@@ -18,7 +21,8 @@ type PreviewEmailResponse = {
 };
 
 export function CopyEmailHtml(props: CopyEmailHtmlProps) {
-  const { previewText = '', editor } = props;
+  const { previewText = '', editor, variableValues, payloadValues, ensureValid } =
+    props;
 
   const [_, copy] = useCopyToClipboard();
   const [isCopied, setIsCopied] = useState(false);
@@ -29,6 +33,8 @@ export function CopyEmailHtml(props: CopyEmailHtmlProps) {
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
         previewText,
+        variableValues,
+        payloadValues,
       });
     },
   });
@@ -44,6 +50,10 @@ export function CopyEmailHtml(props: CopyEmailHtmlProps) {
       onClick={async (e) => {
         if (!editor) {
           toast.error('No email content to copy');
+          return;
+        }
+
+        if (ensureValid && !ensureValid()) {
           return;
         }
 

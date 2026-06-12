@@ -7,7 +7,7 @@ import {
   XIcon,
   AsteriskIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate, useRevalidator } from 'react-router';
 import { toast } from 'sonner';
 import { cn } from '~/lib/classname';
@@ -25,11 +25,19 @@ import {
   ApiKeyConfigDialog,
   apiKeyQueryOptions,
 } from './api-key-config-dialog';
+import { collectTemplateSchema, validateTemplateProfile } from '@maily-to/render';
+import { TestDataPanel } from './test-data-panel';
+import {
+  getActiveProfile,
+  normalizeTestProfiles,
+  type TestProfilesData,
+} from '~/lib/test-profile';
 
 type UpdateTemplateData = {
   title: string;
   previewText: string;
   content: string;
+  testProfiles?: TestProfilesData;
 };
 
 type SaveTemplateResponse = {
@@ -57,6 +65,32 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [showReplyTo, setShowReplyTo] = useState(false);
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+
+  const [testProfiles, setTestProfiles] = useState<TestProfilesData>(() =>
+    normalizeTestProfiles(template?.test_profiles)
+  );
+  const activeProfile = getActiveProfile(testProfiles);
+
+  const ensureValid = useCallback(() => {
+    if (!editor) {
+      return true;
+    }
+
+    const schema = collectTemplateSchema(editor.getJSON());
+    const issues = validateTemplateProfile(schema, {
+      variables: activeProfile?.variables ?? {},
+      payload: activeProfile?.payload ?? {},
+    });
+
+    if (issues.some((issue) => issue.severity === 'error')) {
+      toast.error(
+        'Some required test-data fields are missing. Fill them in the Test Data panel.'
+      );
+      return false;
+    }
+
+    return true;
+  }, [editor, activeProfile]);
 
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
@@ -93,6 +127,8 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           to,
           replyTo,
           content: JSON.stringify(json),
+          variableValues: activeProfile?.variables,
+          payloadValues: activeProfile?.payload,
         });
       },
     });
@@ -109,13 +145,26 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             subject={subject}
             previewText={previewText}
             editor={editor}
+            variableValues={activeProfile?.variables}
+            payloadValues={activeProfile?.payload}
+            ensureValid={ensureValid}
           />
-          <CopyEmailHtml previewText={previewText} editor={editor} />
+          <CopyEmailHtml
+            previewText={previewText}
+            editor={editor}
+            variableValues={activeProfile?.variables}
+            payloadValues={activeProfile?.payload}
+            ensureValid={ensureValid}
+          />
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
             disabled={isSendTestEmailPending}
             onClick={() => {
+              if (!ensureValid()) {
+                return;
+              }
+
               toast.promise(sendTestEmail(), {
                 loading: 'Sending Test Email...',
                 success: 'Test Email has been sent',
@@ -158,6 +207,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
                   title: trimmedSubject,
                   previewText: trimmedPreviewText,
                   content: JSON.stringify(json),
+                  testProfiles,
                 }),
                 {
                   loading: 'Saving Template...',
@@ -204,6 +254,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
                     title: trimmedSubject,
                     previewText: trimmedPreviewText,
                     content: JSON.stringify(json),
+                    testProfiles,
                   }),
                   {
                     loading: 'Updating Template...',
@@ -314,6 +365,17 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             <PreviewTextInfo />
           </span>
         </div>
+      </div>
+
+      <div className="max-w-[calc(600px+80px)]! mx-auto px-10 pb-2">
+        <TestDataPanel
+          editor={editor}
+          profiles={testProfiles.profiles}
+          activeId={testProfiles.activeId}
+          onChange={(profiles, activeId) =>
+            setTestProfiles({ profiles, activeId })
+          }
+        />
       </div>
 
       <EmailEditor
