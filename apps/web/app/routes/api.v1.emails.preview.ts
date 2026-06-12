@@ -68,6 +68,7 @@ export async function action(args: Route.ActionArgs) {
     previewText: z.string().optional(),
     content: z.any(),
     theme: DEFAULT_EDITOR_THEME_SCHEMA.optional(),
+    plainText: z.boolean().optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -75,8 +76,22 @@ export async function action(args: Route.ActionArgs) {
     return serializeZodError(error);
   }
 
-  const { content, previewText } = bodyData;
-  const html = await render(JSON.parse(content), {
+  const { content, previewText, plainText } = bodyData;
+  const parsedContent = JSON.parse(content);
+
+  // Same content can be rendered as HTML (Copy HTML / Preview) or plain text
+  // (Copy Plain Text); the caller decides via the `plainText` flag.
+  if (plainText) {
+    const text = await render(parsedContent, {
+      plainText: true,
+      preview: previewText,
+      theme: bodyData.theme,
+    });
+
+    return { text };
+  }
+
+  const html = await render(parsedContent, {
     pretty: true,
     preview: previewText,
     theme: bodyData.theme,

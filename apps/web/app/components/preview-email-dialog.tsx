@@ -8,7 +8,7 @@ import {
   DialogTrigger,
 } from './ui/dialog';
 import { httpPost } from '~/lib/http';
-import type { Editor } from '@tiptap/core';
+import type { JSONContent } from '@tiptap/core';
 import { useState } from 'react';
 import { EmailPreviewIFrame } from './email-preview-iframe';
 import { EyeIcon, Loader2Icon } from 'lucide-react';
@@ -17,7 +17,8 @@ import { toast } from 'sonner';
 type PreviewEmailDialogProps = {
   subject?: string;
   previewText?: string;
-  editor: Editor | null;
+  // Resolved content for the active source (draft or published).
+  content: JSONContent | null;
 };
 
 type PreviewEmailResponse = {
@@ -25,16 +26,15 @@ type PreviewEmailResponse = {
 };
 
 export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
-  const { subject = '', previewText = '', editor } = props;
+  const { subject = '', previewText = '', content } = props;
 
   const [open, setOpen] = useState(false);
   const [html, setHtml] = useState('');
 
   const { mutate, isPending } = useMutation({
     mutationFn: async () => {
-      const json = editor?.getJSON();
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
-        content: JSON.stringify(json),
+        content: JSON.stringify(content),
         previewText,
       });
     },
@@ -55,7 +55,7 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
           e.preventDefault();
           e.stopPropagation();
 
-          if (!editor) {
+          if (!content) {
             toast.error('No email content to preview');
             return;
           }

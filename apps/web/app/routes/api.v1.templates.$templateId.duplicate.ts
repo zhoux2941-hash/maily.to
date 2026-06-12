@@ -55,6 +55,9 @@ export async function action(args: Route.ActionArgs) {
     );
   }
 
+  // A duplicate is a fresh DRAFT seeded from the source template's draft. It
+  // starts unpublished: `published_version_id` is left NULL and no `mail_versions`
+  // rows are copied, so the copy has its own independent publish history.
   const { data: duplicatedTemplate, error: duplicateError } = await supabase
     .from('mails')
     .insert({

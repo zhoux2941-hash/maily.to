@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import type { Editor } from '@tiptap/core';
+import type { JSONContent } from '@tiptap/core';
 import { ClipboardCheckIcon, ClipboardIcon, Loader2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -10,7 +10,9 @@ import { httpPost } from '~/lib/http';
 
 type CopyEmailHtmlProps = {
   previewText?: string;
-  editor: Editor | null;
+  // Resolved content for the active source (draft or published). The parent
+  // decides which version this is; this button just renders + copies it.
+  content: JSONContent | null;
 };
 
 type PreviewEmailResponse = {
@@ -18,16 +20,15 @@ type PreviewEmailResponse = {
 };
 
 export function CopyEmailHtml(props: CopyEmailHtmlProps) {
-  const { previewText = '', editor } = props;
+  const { previewText = '', content } = props;
 
   const [_, copy] = useCopyToClipboard();
   const [isCopied, setIsCopied] = useState(false);
 
   const { mutateAsync, isPending } = useMutation({
     mutationFn: async () => {
-      const json = editor?.getJSON();
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
-        content: JSON.stringify(json),
+        content: JSON.stringify(content),
         previewText,
       });
     },
@@ -42,7 +43,7 @@ export function CopyEmailHtml(props: CopyEmailHtmlProps) {
           : 'bg-black disabled:opacity-50'
       )}
       onClick={async (e) => {
-        if (!editor) {
+        if (!content) {
           toast.error('No email content to copy');
           return;
         }

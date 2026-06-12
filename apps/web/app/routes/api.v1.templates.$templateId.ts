@@ -69,6 +69,10 @@ export async function action(args: Route.ActionArgs) {
     }
 
     const { title, previewText, content } = data;
+    // Editing updates only the DRAFT (title/preview_text/content). It must never
+    // touch `published_version_id` -- publishing is a separate, explicit action
+    // (api.v1.templates.$templateId.publish.ts) that freezes an immutable
+    // snapshot, so later edits here can't pollute a published version.
     const { error: updateError } = await supabase
       .from('mails')
       .update({ title, preview_text: previewText, content })

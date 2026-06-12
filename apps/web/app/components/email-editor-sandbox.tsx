@@ -1,23 +1,26 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import type { Editor, FocusPosition } from '@tiptap/core';
+import type { Editor, FocusPosition, JSONContent } from '@tiptap/core';
 import {
   FileCogIcon,
   Loader2Icon,
   SaveIcon,
   XIcon,
   AsteriskIcon,
+  UploadIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useNavigate, useRevalidator } from 'react-router';
 import { toast } from 'sonner';
 import { cn } from '~/lib/classname';
 import { FetchError, httpPost } from '~/lib/http';
 import type { Database } from '~/types/database';
 import { CopyEmailHtml } from './copy-email-html';
+import { CopyEmailText } from './copy-email-text';
 import { DeleteEmailDialog } from './delete-email-dialog';
 import { EmailEditor } from './email-editor';
 import { PreviewEmailDialog } from './preview-email-dialog';
 import { PreviewTextInfo } from './preview-text-info';
+import { VersionHistoryDialog } from './version-history-dialog';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import defaultEmailJSON from '~/lib/default-editor-json.json';
@@ -26,6 +29,9 @@ import {
   apiKeyQueryOptions,
 } from './api-key-config-dialog';
 
+type MailRow = Database['public']['Tables']['mails']['Row'];
+type MailVersion = Database['public']['Tables']['mail_versions']['Row'];
+
 type UpdateTemplateData = {
   title: string;
   previewText: string;
@@ -33,17 +39,33 @@ type UpdateTemplateData = {
 };
 
 type SaveTemplateResponse = {
-  template: Database['public']['Tables']['mails']['Row'];
+  template: MailRow;
 };
 
+type EmailContentSource = 'draft' | 'published';
+
 type EmailEditorSandboxProps = {
-  template?: Database['public']['Tables']['mails']['Row'];
+  template?: MailRow;
+  // The current published snapshot, if any. Drives the "Published" source and
+  // the version badge.
+  publishedVersion?: MailVersion | null;
   showSaveButton?: boolean;
   autofocus?: FocusPosition;
 };
 
+function parseContent(content: MailVersion['content']): JSONContent {
+  return typeof content === 'string'
+    ? JSON.parse(content)
+    : (content as JSONContent);
+}
+
 export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
-  const { template, showSaveButton = true, autofocus } = props;
+  const {
+    template,
+    publishedVersion = null,
+    showSaveButton = true,
+    autofocus,
+  } = props;
 
   const navigate = useNavigate();
   const revalidator = useRevalidator();
@@ -57,6 +79,49 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [showReplyTo, setShowReplyTo] = useState(false);
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+
+  // Which version preview / test send / copy act on. Default to the draft you
+  // are editing; "Published" becomes available once a snapshot exists.
+  const [source, setSource] = useState<EmailContentSource>('draft');
+
+  // Whether the draft has diverged from the published snapshot (UI hint on the
+  // badge). Seeded from the loaded draft vs. snapshot, then flipped on edits.
+  const [dirtySincePublish, setDirtySincePublish] = useState<boolean>(
+    Boolean(publishedVersion) &&
+      (template?.content !== publishedVersion?.content ||
+        (template?.title ?? '') !== (publishedVersion?.title ?? '') ||
+        (template?.preview_text ?? '') !==
+          (publishedVersion?.preview_text ?? ''))
+  );
+
+  // Re-render trigger so resolved draft content stays fresh on every keystroke.
+  const [, forceTick] = useState(0);
+  const createdRef = useRef(false);
+  const handleSetEditor = useCallback((nextEditor: Editor) => {
+    setEditor(nextEditor);
+    // The first call is `onCreate`; only later `onUpdate` calls mean an edit.
+    if (createdRef.current) {
+      setDirtySincePublish(true);
+      forceTick((tick) => tick + 1);
+    } else {
+      createdRef.current = true;
+    }
+  }, []);
+
+  // Resolve the content/subject/previewText for the selected source. The draft
+  // reads the live editor; the published source reads the frozen snapshot.
+  const active: {
+    subject: string;
+    previewText: string;
+    content: JSONContent | null;
+  } =
+    source === 'published' && publishedVersion
+      ? {
+          subject: publishedVersion.title,
+          previewText: publishedVersion.preview_text ?? '',
+          content: parseContent(publishedVersion.content),
+        }
+      : { subject, previewText, content: editor?.getJSON() ?? null };
 
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
@@ -78,24 +143,54 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
       },
     });
 
+  const { mutateAsync: publishTemplate, isPending: isPublishTemplatePending } =
+    useMutation({
+      mutationFn: (data: UpdateTemplateData) => {
+        return httpPost(`/api/v1/templates/${template?.id}/publish`, data);
+      },
+      onSuccess: () => {
+        setDirtySincePublish(false);
+        revalidator.revalidate();
+      },
+    });
+
   const { mutateAsync: sendTestEmail, isPending: isSendTestEmailPending } =
     useMutation({
       mutationFn: async () => {
-        const json = editor?.getJSON();
-        if (!json) {
+        if (!active.content) {
           throw new FetchError(400, 'Editor content is empty');
         }
 
         return httpPost(`/api/v1/emails/send`, {
-          subject,
-          previewText,
+          subject: active.subject,
+          previewText: active.previewText,
           from,
           to,
           replyTo,
-          content: JSON.stringify(json),
+          content: JSON.stringify(active.content),
         });
       },
     });
+
+  // Validate + collect the live DRAFT for save / update / publish.
+  const collectDraft = (): UpdateTemplateData | null => {
+    const json = editor?.getJSON();
+    const trimmedSubject = subject.trim();
+    const trimmedPreviewText = previewText.trim();
+    if (!trimmedSubject || !json) {
+      toast.error('Subject, Preview Text and Content are required');
+      return null;
+    }
+    if (trimmedSubject.length < 3) {
+      toast.error('Subject must be at least 3 characters');
+      return null;
+    }
+    return {
+      title: trimmedSubject,
+      previewText: trimmedPreviewText,
+      content: JSON.stringify(json),
+    };
+  };
 
   return (
     <>
@@ -105,12 +200,49 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             apiKey={apiKeyConfig?.apiKey}
             provider={apiKeyConfig?.provider}
           />
+
+          {publishedVersion && (
+            <div className="flex items-center rounded-md border border-gray-200 p-0.5 text-sm">
+              <button
+                type="button"
+                className={cn(
+                  'rounded px-2 py-0.5',
+                  source === 'draft'
+                    ? 'bg-black text-white'
+                    : 'text-gray-600 hover:text-black'
+                )}
+                onClick={() => setSource('draft')}
+              >
+                Draft
+              </button>
+              <button
+                type="button"
+                className={cn(
+                  'rounded px-2 py-0.5',
+                  source === 'published'
+                    ? 'bg-black text-white'
+                    : 'text-gray-600 hover:text-black'
+                )}
+                onClick={() => setSource('published')}
+              >
+                Published
+              </button>
+            </div>
+          )}
+
           <PreviewEmailDialog
-            subject={subject}
-            previewText={previewText}
-            editor={editor}
+            subject={active.subject}
+            previewText={active.previewText}
+            content={active.content}
           />
-          <CopyEmailHtml previewText={previewText} editor={editor} />
+          <CopyEmailHtml
+            previewText={active.previewText}
+            content={active.content}
+          />
+          <CopyEmailText
+            previewText={active.previewText}
+            content={active.content}
+          />
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
@@ -139,32 +271,16 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             )}
             disabled={isSaveTemplatePending}
             onClick={() => {
-              const json = editor?.getJSON();
-
-              const trimmedSubject = subject.trim();
-              const trimmedPreviewText = previewText.trim();
-              if (!trimmedSubject || !json) {
-                toast.error('Subject, Preview Text and Content are required');
+              const draft = collectDraft();
+              if (!draft) {
                 return;
               }
 
-              if (trimmedSubject.length < 3) {
-                toast.error('Subject must be at least 3 characters');
-                return;
-              }
-
-              toast.promise(
-                saveTemplate({
-                  title: trimmedSubject,
-                  previewText: trimmedPreviewText,
-                  content: JSON.stringify(json),
-                }),
-                {
-                  loading: 'Saving Template...',
-                  success: 'Template has been saved',
-                  error: (err) => err?.message || 'Failed to save email',
-                }
-              );
+              toast.promise(saveTemplate(draft), {
+                loading: 'Saving Template...',
+                success: 'Template has been saved',
+                error: (err) => err?.message || 'Failed to save email',
+              });
             }}
           >
             {isSaveTemplatePending ? (
@@ -178,39 +294,73 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
 
         {template?.id && (
           <div className="flex items-center gap-1.5">
+            <span className="hidden text-xs text-gray-500 lg:inline-block">
+              {publishedVersion
+                ? `Published v${publishedVersion.version}${
+                    dirtySincePublish ? ' · unpublished changes' : ''
+                  }`
+                : 'Not published'}
+            </span>
+
+            <VersionHistoryDialog
+              templateId={template.id}
+              publishedVersionId={template.published_version_id ?? null}
+              onRestored={(restored) => {
+                setSubject(restored.title);
+                setPreviewText(restored.previewText);
+                editor?.commands.setContent(restored.content, false);
+                setDirtySincePublish(
+                  restored.versionId !== (template.published_version_id ?? null)
+                );
+                setSource('draft');
+                forceTick((tick) => tick + 1);
+              }}
+            />
+
             <DeleteEmailDialog templateId={template.id} />
+
+            <button
+              className={cn(
+                'flex min-h-[28px] cursor-pointer items-center justify-center rounded-md border border-gray-200 bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 max-lg:w-7'
+              )}
+              disabled={isPublishTemplatePending}
+              onClick={() => {
+                const draft = collectDraft();
+                if (!draft) {
+                  return;
+                }
+
+                toast.promise(publishTemplate(draft), {
+                  loading: 'Publishing...',
+                  success: 'Template has been published',
+                  error: (err) => err?.message || 'Failed to publish template',
+                });
+              }}
+            >
+              {isPublishTemplatePending ? (
+                <Loader2Icon className="inline-block size-4 shrink-0 animate-spin lg:mr-1" />
+              ) : (
+                <UploadIcon className="inline-block size-4 shrink-0 lg:mr-1" />
+              )}
+              <span className="hidden lg:inline-block">Publish</span>
+            </button>
+
             <button
               className={cn(
                 'flex min-h-[28px] cursor-pointer items-center justify-center rounded-md bg-black px-2 py-1 text-sm text-white disabled:cursor-not-allowed max-lg:w-7'
               )}
               disabled={isUpdateTemplatePending}
               onClick={() => {
-                const json = editor?.getJSON();
-
-                const trimmedSubject = subject.trim();
-                const trimmedPreviewText = previewText.trim();
-                if (!trimmedSubject || !json) {
-                  toast.error('Subject, Preview Text and Content are required');
+                const draft = collectDraft();
+                if (!draft) {
                   return;
                 }
 
-                if (trimmedSubject.length < 3) {
-                  toast.error('Subject must be at least 3 characters');
-                  return;
-                }
-
-                toast.promise(
-                  updateTemplate({
-                    title: trimmedSubject,
-                    previewText: trimmedPreviewText,
-                    content: JSON.stringify(json),
-                  }),
-                  {
-                    loading: 'Updating Template...',
-                    success: 'Template has been updated',
-                    error: (err) => err?.message || 'Failed to update email',
-                  }
-                );
+                toast.promise(updateTemplate(draft), {
+                  loading: 'Updating Template...',
+                  success: 'Template has been updated',
+                  error: (err) => err?.message || 'Failed to update email',
+                });
               }}
             >
               {isUpdateTemplatePending ? (
@@ -234,7 +384,10 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             placeholder="Email Subject"
             type="text"
             value={subject}
-            onChange={(event) => setSubject(event.target.value)}
+            onChange={(event) => {
+              setSubject(event.target.value);
+              setDirtySincePublish(true);
+            }}
           />
         </Label>
         <div className="flex items-center gap-1.5">
@@ -308,7 +461,10 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             placeholder="Preview Text"
             type="text"
             value={previewText}
-            onChange={(event) => setPreviewText(event.target.value)}
+            onChange={(event) => {
+              setPreviewText(event.target.value);
+              setDirtySincePublish(true);
+            }}
           />
           <span className="absolute right-0 top-0 flex h-full items-center">
             <PreviewTextInfo />
@@ -318,7 +474,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
 
       <EmailEditor
         defaultContent={template?.content || JSON.stringify(defaultEmailJSON)}
-        setEditor={setEditor}
+        setEditor={handleSetEditor}
         autofocus={autofocus}
       />
     </>

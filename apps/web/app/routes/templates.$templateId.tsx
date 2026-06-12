@@ -73,14 +73,32 @@ export async function loader(args: Route.LoaderArgs) {
     throw redirect('/templates');
   }
 
-  return { template };
+  // Fetch the current published snapshot (if any) so the editor can offer an
+  // explicit "Published" source for preview / test send / copy.
+  let publishedVersion = null;
+  if (template.published_version_id) {
+    const { data } = await supabase
+      .from('mail_versions')
+      .select('*')
+      .eq('id', template.published_version_id)
+      .eq('user_id', user.id)
+      .single();
+    publishedVersion = data ?? null;
+  }
+
+  return { template, publishedVersion };
 }
 
 export default function TemplatePage(props: Route.ComponentProps) {
   const { loaderData } = props;
-  const { template } = loaderData;
+  const { template, publishedVersion } = loaderData;
 
   return (
-    <EmailEditorSandbox key={template.id} template={template} autofocus="end" />
+    <EmailEditorSandbox
+      key={template.id}
+      template={template}
+      publishedVersion={publishedVersion}
+      autofocus="end"
+    />
   );
 }
