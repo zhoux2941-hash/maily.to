@@ -11,9 +11,12 @@ import {
   DEFAULT_INLINE_IMAGE_HEIGHT,
   DEFAULT_INLINE_IMAGE_WIDTH,
 } from '@/editor/nodes/inline-image/inline-image';
+import { useMailyContext } from '@/editor/provider';
+import { isSelectionProtected } from '@/editor/utils/is-protected';
 
 export function InlineImageBubbleMenu(props: EditorBubbleMenuProps) {
   const { editor, appendTo } = props;
+  const { canManageProtected } = useMailyContext();
   if (!editor) {
     return null;
   }
@@ -24,6 +27,10 @@ export function InlineImageBubbleMenu(props: EditorBubbleMenuProps) {
     ...props,
     ...(appendTo ? { appendTo: appendTo.current } : {}),
     shouldShow: ({ editor }) => {
+      if (isSelectionProtected(editor) && !canManageProtected) {
+        return false;
+      }
+
       if (!editor.isEditable) {
         return false;
       }

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { NodeSelection } from '@tiptap/pm/state';
 
 import type { Node } from '@tiptap/pm/model';
-import { Copy, GripVertical, Plus, Trash2 } from 'lucide-react';
+import { Copy, GripVertical, Lock, Plus, Trash2, Unlock } from 'lucide-react';
 import { BaseButton } from './base-button';
 import {
   Tooltip,
@@ -16,6 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from './popover';
 import { Divider } from './ui/divider';
 import { DragHandle } from '../plugins/drag-handle/drag-handle';
 import { cn } from '../utils/classname';
+import { useMailyContext } from '../provider';
 
 export type ContentMenuProps = {
   editor: Editor;
@@ -23,6 +24,7 @@ export type ContentMenuProps = {
 
 export function ContentMenu(props: ContentMenuProps) {
   const { editor } = props;
+  const { canManageProtected } = useMailyContext();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [currentNode, setCurrentNode] = useState<Node | null>(null);
@@ -66,6 +68,23 @@ export function ContentMenu(props: ContentMenuProps) {
 
     setMenuOpen(false);
   }
+
+  function toggleProtected() {
+    if (currentNodePos !== -1) {
+      editor
+        .chain()
+        .setMeta('hideDragHandle', true)
+        .toggleProtectedAt(currentNodePos)
+        .run();
+    }
+
+    setMenuOpen(false);
+  }
+
+  const isProtected = Boolean(currentNode?.attrs?.protected);
+  // Non-privileged users can't duplicate/delete a protected block (the
+  // transaction filter blocks it too); hide the actions to avoid no-op clicks.
+  const showEditActions = !isProtected || canManageProtected;
 
   function handleAddNewNode() {
     if (currentNodePos !== -1) {
@@ -170,22 +189,47 @@ export function ContentMenu(props: ContentMenuProps) {
               sideOffset={8}
               className="mly:flex mly:w-max mly:flex-col mly:rounded-md mly:p-1"
             >
-              <BaseButton
-                variant="ghost"
-                onClick={duplicateNode}
-                className="mly:h-auto mly:justify-start mly:gap-2 mly:rounded! mly:px-2 mly:py-1 mly:text-sm mly:font-normal"
-              >
-                <Copy className="mly:size-[15px] mly:shrink-0" />
-                Duplicate
-              </BaseButton>
-              <Divider type="horizontal" />
-              <BaseButton
-                onClick={deleteCurrentNode}
-                className="mly:h-auto mly:justify-start mly:gap-2 mly:rounded! mly:bg-red-100 mly:px-2 mly:py-1 mly:text-sm mly:font-normal mly:text-red-600 mly:hover:bg-red-200 mly:focus:bg-red-200"
-              >
-                <Trash2 className="mly:size-[15px] mly:shrink-0" />
-                Delete
-              </BaseButton>
+              {canManageProtected && (
+                <BaseButton
+                  variant="ghost"
+                  onClick={toggleProtected}
+                  className="mly:h-auto mly:justify-start mly:gap-2 mly:rounded! mly:px-2 mly:py-1 mly:text-sm mly:font-normal"
+                >
+                  {isProtected ? (
+                    <Unlock className="mly:size-[15px] mly:shrink-0" />
+                  ) : (
+                    <Lock className="mly:size-[15px] mly:shrink-0" />
+                  )}
+                  {isProtected ? 'Unlock' : 'Lock'}
+                </BaseButton>
+              )}
+              {showEditActions && (
+                <>
+                  {canManageProtected && <Divider type="horizontal" />}
+                  <BaseButton
+                    variant="ghost"
+                    onClick={duplicateNode}
+                    className="mly:h-auto mly:justify-start mly:gap-2 mly:rounded! mly:px-2 mly:py-1 mly:text-sm mly:font-normal"
+                  >
+                    <Copy className="mly:size-[15px] mly:shrink-0" />
+                    Duplicate
+                  </BaseButton>
+                  <Divider type="horizontal" />
+                  <BaseButton
+                    onClick={deleteCurrentNode}
+                    className="mly:h-auto mly:justify-start mly:gap-2 mly:rounded! mly:bg-red-100 mly:px-2 mly:py-1 mly:text-sm mly:font-normal mly:text-red-600 mly:hover:bg-red-200 mly:focus:bg-red-200"
+                  >
+                    <Trash2 className="mly:size-[15px] mly:shrink-0" />
+                    Delete
+                  </BaseButton>
+                </>
+              )}
+              {!showEditActions && (
+                <div className="mly:flex mly:items-center mly:gap-2 mly:px-2 mly:py-1 mly:text-sm mly:text-gray-400">
+                  <Lock className="mly:size-[15px] mly:shrink-0" />
+                  Locked
+                </div>
+              )}
             </PopoverContent>
           </Popover>
         </div>

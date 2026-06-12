@@ -14,10 +14,12 @@ type EmailEditorProps = {
   defaultContent: Database['public']['Tables']['mails']['Row']['content'];
   setEditor: (editor: TiptapEditor) => void;
   autofocus?: FocusPosition;
+  canManageProtected?: boolean;
 };
 
 export function EmailEditor(props: EmailEditorProps) {
-  const { defaultContent, setEditor, autofocus } = props;
+  const { defaultContent, setEditor, autofocus, canManageProtected = false } =
+    props;
 
   const [isLoading, setIsLoading] = useState(true);
 
@@ -44,6 +46,7 @@ export function EmailEditor(props: EmailEditorProps) {
           contentJson={
             defaultContent ? JSON.parse(defaultContent as string) : null
           }
+          canManageProtected={canManageProtected}
           onCreate={(editor) => {
             setIsLoading(false);
             setEditor(editor);

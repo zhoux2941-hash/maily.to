@@ -14,9 +14,12 @@ import {
   TooltipTrigger,
 } from '../ui/tooltip';
 import { useHtmlState } from './use-html-state';
+import { useMailyContext } from '@/editor/provider';
+import { isSelectionProtected } from '@/editor/utils/is-protected';
 
 export function HTMLBubbleMenu(props: EditorBubbleMenuProps) {
   const { appendTo, editor } = props;
+  const { canManageProtected } = useMailyContext();
   if (!editor) {
     return null;
   }
@@ -36,6 +39,10 @@ export function HTMLBubbleMenu(props: EditorBubbleMenuProps) {
     ...props,
     ...(appendTo ? { appendTo: appendTo.current } : {}),
     shouldShow: ({ editor }) => {
+      if (isSelectionProtected(editor) && !canManageProtected) {
+        return false;
+      }
+
       return editor.isActive('htmlCodeBlock');
     },
     tippyOptions: {

@@ -9,6 +9,7 @@ export const DEFAULT_PLACEHOLDER_URL = 'https://maily.to/';
 export type MailyContextType = {
   placeholderUrl?: string;
   blocks?: BlockGroupItem[];
+  canManageProtected?: boolean;
 };
 
 export const MailyContext = createContext<MailyContextType>({

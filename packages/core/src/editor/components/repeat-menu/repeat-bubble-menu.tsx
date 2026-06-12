@@ -19,9 +19,12 @@ import { useRepeatState } from './use-repeat-state';
 import { getClosestNodeByName } from '@/editor/utils/columns';
 import { processVariables } from '@/editor/utils/variable';
 import { useVariableOptions } from '@/editor/utils/node-options';
+import { useMailyContext } from '@/editor/provider';
+import { isSelectionProtected } from '@/editor/utils/is-protected';
 
 export function RepeatBubbleMenu(props: EditorBubbleMenuProps) {
   const { appendTo, editor } = props;
+  const { canManageProtected } = useMailyContext();
   if (!editor) {
     return null;
   }
@@ -41,6 +44,10 @@ export function RepeatBubbleMenu(props: EditorBubbleMenuProps) {
     ...props,
     ...(appendTo ? { appendTo: appendTo.current } : {}),
     shouldShow: ({ editor }) => {
+      if (isSelectionProtected(editor) && !canManageProtected) {
+        return false;
+      }
+
       const activeForNode = getClosestNodeByName(editor, 'repeat');
       const sectionNodeChildren = activeForNode
         ? findChildren(activeForNode?.node, (node) => {

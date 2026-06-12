@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm --filter @maily-to/render test)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm --filter @maily-to/core test)",
+      "Bash(pnpm exec:*)",
+      "Bash(pnpm --filter @maily-to/render lint)",
+      "Bash(pnpm --filter @maily-to/web lint)",
+      "Bash(pnpm test:*)"
+    ]
+  }
+}

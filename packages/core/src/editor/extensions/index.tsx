@@ -9,13 +9,14 @@ import { PlaceholderExtension } from './placeholder';
 import { SlashCommandExtension } from './slash-command/slash-command';
 import { getSlashCommandSuggestions } from './slash-command/slash-command-view';
 import { SelectionExtension } from './selection/selection';
+import { ProtectionExtension } from './protection/protection';
 
 type ExtensionsProps = Partial<MailyContextType> & {
   extensions?: AnyExtension[];
 };
 
 export function extensions(props: ExtensionsProps) {
-  const { blocks, extensions = [] } = props;
+  const { blocks, canManageProtected, extensions = [] } = props;
 
   const defaultExtensions = [
     MailyKit,
@@ -29,6 +30,9 @@ export function extensions(props: ExtensionsProps) {
     InlineImageExtension,
     PlaceholderExtension,
     SelectionExtension,
+    ProtectionExtension.configure({
+      canManageProtected: canManageProtected ?? false,
+    }),
   ].filter((ext) => {
     return !extensions.some((e) => e.name === ext.name);
   });

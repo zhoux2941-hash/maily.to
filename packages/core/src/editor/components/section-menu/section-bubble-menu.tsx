@@ -22,9 +22,12 @@ import { TooltipProvider } from '../ui/tooltip';
 import { useSectionState } from './use-section-state';
 import { getClosestNodeByName } from '@/editor/utils/columns';
 import { spacing } from '@/editor/utils/spacing';
+import { useMailyContext } from '@/editor/provider';
+import { isSelectionProtected } from '@/editor/utils/is-protected';
 
 export function SectionBubbleMenu(props: EditorBubbleMenuProps) {
   const { appendTo, editor } = props;
+  const { canManageProtected } = useMailyContext();
   if (!editor) {
     return null;
   }
@@ -42,6 +45,10 @@ export function SectionBubbleMenu(props: EditorBubbleMenuProps) {
     ...props,
     ...(appendTo ? { appendTo: appendTo.current } : {}),
     shouldShow: ({ editor }) => {
+      if (isSelectionProtected(editor) && !canManageProtected) {
+        return false;
+      }
+
       const activeSectionNode = getClosestNodeByName(editor, 'section');
       const repeatNodeChildren = activeSectionNode
         ? findChildren(activeSectionNode?.node, (node) => {

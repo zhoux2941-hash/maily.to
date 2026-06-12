@@ -375,6 +375,19 @@
     }
   }
 
+  /* Protected blocks (editor-only decoration; never serialized into output). */
+  .mly-protected {
+    outline: 1.5px dashed #cbd5e1;
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* Locked for the current (non-privileged) user. Privileged users who can
+     manage protection get the `mly-protected-managed` class and a normal cursor. */
+  .mly-protected:not(.mly-protected-managed) {
+    cursor: not-allowed;
+  }
+
   pre {
     code {
       background: none;

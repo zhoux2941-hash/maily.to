@@ -555,4 +555,28 @@ describe('render', () => {
       expect(result).toBe('Order #ORD-789 for Alice Smith');
     });
   });
+
+  describe('protected blocks (JSON-only flag)', () => {
+    const buildDoc = (isProtected: boolean) => ({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          ...(isProtected ? { attrs: { protected: true } } : {}),
+          content: [{ type: 'text', text: 'Protected content stays clean' }],
+        },
+      ],
+    });
+
+    it('renders a protected block identically to an unprotected one', async () => {
+      const protectedHtml = await new Maily(buildDoc(true)).render();
+      const unprotectedHtml = await new Maily(buildDoc(false)).render();
+      expect(protectedHtml).toBe(unprotectedHtml);
+    });
+
+    it('does not leak the protection flag into the rendered HTML', async () => {
+      const html = await new Maily(buildDoc(true)).render();
+      expect(html).not.toContain('data-protected');
+    });
+  });
 });

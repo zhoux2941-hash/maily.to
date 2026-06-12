@@ -12,6 +12,8 @@ import { TextBubbleContent } from './text-bubble-content';
 import { RepeatExtension } from '@/editor/nodes/repeat/repeat';
 import { TurnIntoBlock } from './turn-into-block';
 import { useTurnIntoBlockOptions } from './use-turn-into-block-options';
+import { useMailyContext } from '@/editor/provider';
+import { isSelectionProtected } from '@/editor/utils/is-protected';
 
 export interface BubbleMenuItem {
   name?: string;
@@ -33,6 +35,7 @@ export type EditorBubbleMenuProps = Omit<BubbleMenuProps, 'children'> & {
 
 export function TextBubbleMenu(props: EditorBubbleMenuProps) {
   const { editor, appendTo } = props;
+  const { canManageProtected } = useMailyContext();
 
   if (!editor) {
     return null;
@@ -43,6 +46,10 @@ export function TextBubbleMenu(props: EditorBubbleMenuProps) {
     ...(appendTo ? { appendTo: appendTo.current } : {}),
     pluginKey: 'text-menu',
     shouldShow: ({ editor, from, view }) => {
+      if (isSelectionProtected(editor) && !canManageProtected) {
+        return false;
+      }
+
       if (!view || editor.view.dragging) {
         return false;
       }

@@ -3,9 +3,12 @@ import { sticky } from 'tippy.js';
 import { TextBubbleContent } from '../text-menu/text-bubble-content';
 import { EditorBubbleMenuProps } from '../text-menu/text-bubble-menu';
 import { TooltipProvider } from '../ui/tooltip';
+import { useMailyContext } from '@/editor/provider';
+import { isSelectionProtected } from '@/editor/utils/is-protected';
 
 export function VariableBubbleMenu(props: EditorBubbleMenuProps) {
   const { editor, appendTo } = props;
+  const { canManageProtected } = useMailyContext();
   if (!editor) {
     return null;
   }
@@ -14,6 +17,10 @@ export function VariableBubbleMenu(props: EditorBubbleMenuProps) {
     ...props,
     pluginKey: 'variable-menu',
     shouldShow: ({ editor }) => {
+      if (isSelectionProtected(editor) && !canManageProtected) {
+        return false;
+      }
+
       return editor.isActive('variable') && !editor.storage.variable?.popover;
     },
     tippyOptions: {

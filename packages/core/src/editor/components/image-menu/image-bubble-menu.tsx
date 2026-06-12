@@ -18,9 +18,12 @@ import {
   IMAGE_MAX_HEIGHT,
   IMAGE_MAX_WIDTH,
 } from '@/editor/nodes/image/image-view';
+import { useMailyContext } from '@/editor/provider';
+import { isSelectionProtected } from '@/editor/utils/is-protected';
 
 export function ImageBubbleMenu(props: EditorBubbleMenuProps) {
   const { editor, appendTo } = props;
+  const { canManageProtected } = useMailyContext();
   if (!editor) {
     return null;
   }
@@ -31,6 +34,10 @@ export function ImageBubbleMenu(props: EditorBubbleMenuProps) {
     ...props,
     ...(appendTo ? { appendTo: appendTo.current } : {}),
     shouldShow: ({ editor }) => {
+      if (isSelectionProtected(editor) && !canManageProtected) {
+        return false;
+      }
+
       if (!editor.isEditable) {
         return false;
       }

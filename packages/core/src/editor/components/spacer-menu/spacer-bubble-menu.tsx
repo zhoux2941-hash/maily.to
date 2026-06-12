@@ -11,9 +11,12 @@ import { ShowPopover } from '../show-popover';
 import { TooltipProvider } from '../ui/tooltip';
 import { spacing } from '@/editor/utils/spacing';
 import { useMemo } from 'react';
+import { useMailyContext } from '@/editor/provider';
+import { isSelectionProtected } from '@/editor/utils/is-protected';
 
 export function SpacerBubbleMenu(props: EditorBubbleMenuProps) {
   const { editor, appendTo } = props;
+  const { canManageProtected } = useMailyContext();
   if (!editor) {
     return null;
   }
@@ -37,6 +40,10 @@ export function SpacerBubbleMenu(props: EditorBubbleMenuProps) {
     ...props,
     ...(appendTo ? { appendTo: appendTo.current } : {}),
     shouldShow: ({ editor }) => {
+      if (isSelectionProtected(editor) && !canManageProtected) {
+        return false;
+      }
+
       if (!editor.isEditable) {
         return false;
       }
