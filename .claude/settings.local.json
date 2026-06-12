@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(for d:*)",
+      "Bash(do echo:*)",
+      "Read(//d/L1/my-worktrees/repo-37/opus-bench-repo-37-opus-20260612-164544/**)",
+      "Bash(done)",
+      "Bash(echo ===stores/hooks?===)",
+      "Bash(grep -rn \"ColorInput\\\\|_skeleton.\\\\[_p\\\\].editor\\\\|TypographySettings\\\\|LayoutSettings\\\\|ButtonSettings\\\\|LinkSettings\" apps/web/app --include=*.tsx --include=*.ts)",
+      "Bash(pnpm vitest:*)",
+      "Bash(pnpm --filter @maily-to/web typecheck)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm exec:*)",
+      "Bash(for p:*)",
+      "Read(//d/L1/my-worktrees/repo-37/opus-bench-repo-37-opus-20260612-164544/packages/$p/**)",
+      "Bash(pnpm --filter @maily-to/web lint)"
+    ]
+  }
+}

@@ -41,6 +41,24 @@ export async function action(args: Route.ActionArgs) {
 
   const { templateId } = paramsData;
 
+  // Optional overrides let the client duplicate the current on-screen state
+  // (e.g. after a restore) instead of the last-saved row. When absent we fall
+  // back to copying the stored row as-is.
+  let overrides: { title?: string; previewText?: string; content?: string } = {};
+  try {
+    const overrideSchema = z.object({
+      title: z.string().trim().min(3).optional(),
+      previewText: z.string().trim().optional(),
+      content: z.string().optional(),
+    });
+    const parsed = overrideSchema.safeParse(await request.json());
+    if (parsed.success) {
+      overrides = parsed.data;
+    }
+  } catch {
+    // No or invalid JSON body – duplicate the stored row.
+  }
+
   const { data: template } = await supabase
     .from('mails')
     .select('*')
@@ -58,9 +76,9 @@ export async function action(args: Route.ActionArgs) {
   const { data: duplicatedTemplate, error: duplicateError } = await supabase
     .from('mails')
     .insert({
-      title: `[DUPLICATE] ${template.title}`,
-      preview_text: template.preview_text,
-      content: template.content,
+      title: `[DUPLICATE] ${overrides.title ?? template.title}`,
+      preview_text: overrides.previewText ?? template.preview_text,
+      content: overrides.content ?? template.content,
       user_id: user.id,
     })
     .select()
