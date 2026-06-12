@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(echo exit=$?)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm --filter @maily-to/core test)",
+      "Bash(pnpm --filter @maily-to/core build)"
+    ]
+  }
+}

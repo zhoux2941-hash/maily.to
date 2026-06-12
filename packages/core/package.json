@@ -126,7 +126,9 @@
   "scripts": {
     "dev": "tsup --watch",
     "clean": "rm -rf dist",
-    "build": "tsup"
+    "build": "tsup",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "repository": {
     "type": "git",

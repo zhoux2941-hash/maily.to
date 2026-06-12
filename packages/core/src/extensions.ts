@@ -19,3 +19,4 @@ export * from './editor/nodes/spacer';
 export * from './editor/nodes/variable/variable';
 export * from './editor/nodes/variable/variable-suggestions';
 export * from './editor/nodes/html/html';
+export * from './editor/utils/migrate';

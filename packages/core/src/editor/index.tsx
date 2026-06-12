@@ -7,7 +7,7 @@ import {
 } from '@tiptap/core';
 import { EditorContent, JSONContent, useEditor } from '@tiptap/react';
 
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { ColumnsBubbleMenu } from './components/column-menu/columns-bubble-menu';
 import { ContentMenu } from './components/content-menu';
 import { EditorMenuBar } from './components/editor-menu-bar';
@@ -27,7 +27,7 @@ import {
   MailyProvider,
 } from './provider';
 import { cn } from './utils/classname';
-import { replaceDeprecatedNode } from './utils/replace-deprecated';
+import { migrateMailyContent, type MigrationReport } from './utils/migrate';
 
 type ParitialMailContextType = Partial<MailyContextType>;
 
@@ -36,6 +36,13 @@ export type EditorProps = {
   contentJson?: JSONContent;
   onUpdate?: (editor: TiptapEditor) => void;
   onCreate?: (editor: TiptapEditor) => void;
+  /**
+   * Called once when `contentJson` is imported, with a report of everything the
+   * migration changed (deprecated nodes/attrs rewritten, illegal nodes dropped,
+   * defaults filled). Use it to persist the canonical migrated JSON and avoid a
+   * half-migrated state.
+   */
+  onImport?: (report: MigrationReport) => void;
   extensions?: AnyExtension[];
   config?: {
     hasMenuBar?: boolean;
@@ -67,6 +74,7 @@ export function Editor(props: EditorProps) {
     } = {},
     onCreate,
     onUpdate,
+    onImport,
     extensions,
     contentHtml,
     contentJson,
@@ -77,31 +85,45 @@ export function Editor(props: EditorProps) {
     scrollMargin = 40,
   } = props;
 
-  const formattedContent = useMemo(() => {
-    if (contentJson) {
-      const json =
-        contentJson?.type === 'doc'
-          ? contentJson
-          : ({
-              type: 'doc',
-              content: contentJson,
-            } as JSONContent);
+  const extensionList = useMemo(
+    () => defaultExtensions({ extensions, blocks }),
+    [extensions, blocks]
+  );
 
-      return replaceDeprecatedNode(json);
+  const { content: formattedContent, importReport } = useMemo(() => {
+    if (contentJson) {
+      const { doc, report } = migrateMailyContent(contentJson, {
+        extensions: extensionList,
+      });
+
+      return { content: doc, importReport: report };
     } else if (contentHtml) {
-      return contentHtml;
+      return { content: contentHtml, importReport: null };
     } else {
       return {
-        type: 'doc',
-        content: [
-          {
-            type: 'paragraph',
-            content: [],
-          },
-        ],
+        content: {
+          type: 'doc',
+          content: [
+            {
+              type: 'paragraph',
+              content: [],
+            },
+          ],
+        } as JSONContent,
+        importReport: null,
       };
     }
-  }, [contentHtml, contentJson, replaceDeprecatedNode]);
+  }, [contentHtml, contentJson, extensionList]);
+
+  // Surface the import migration report to consumers exactly once per import so
+  // they can persist the canonical migrated JSON (avoiding a half-migrated DB).
+  const onImportRef = useRef(onImport);
+  onImportRef.current = onImport;
+  useEffect(() => {
+    if (importReport) {
+      onImportRef.current?.(importReport);
+    }
+  }, [importReport]);
 
   const menuContainerRef = useRef(null);
   const editor = useEditor({
@@ -120,10 +142,7 @@ export function Editor(props: EditorProps) {
     onUpdate: ({ editor }) => {
       onUpdate?.(editor);
     },
-    extensions: defaultExtensions({
-      extensions,
-      blocks,
-    }),
+    extensions: extensionList,
     content: formattedContent,
     autofocus,
     editable,
