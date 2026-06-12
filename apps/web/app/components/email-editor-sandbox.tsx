@@ -25,6 +25,7 @@ import {
   ApiKeyConfigDialog,
   apiKeyQueryOptions,
 } from './api-key-config-dialog';
+import { SendHistoryDialog } from './send-history-dialog';
 
 type UpdateTemplateData = {
   title: string;
@@ -93,6 +94,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           to,
           replyTo,
           content: JSON.stringify(json),
+          templateId: template?.id,
         });
       },
     });
@@ -130,6 +132,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             )}
             Send Email
           </button>
+          {template?.id && <SendHistoryDialog templateId={template.id} />}
         </div>
 
         {!template?.id && showSaveButton && (

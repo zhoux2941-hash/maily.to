@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find . -name *.sql)",
+      "Bash(find /Users -name maily.to -type d -maxdepth 5)",
+      "Bash(find /home -name maily.to -type d -maxdepth 5)",
+      "Read(//d//**)",
+      "Bash(find /c /d /e 2)",
+      "Bash(/dev/null -name maily* -type d -maxdepth 5)",
+      "Bash(python3 -c \"open\\(r''C:\\\\Users\\\\User\\\\.claude\\\\plans\\\\cheeky-dancing-karp-agent-aa79144fb632f60b5.md'',''w''\\).write\\(''# Implementation Plan: Test Send Snapshot Feature\\\\n\\\\n## Overview\\\\n\\\\nAdd a snapshot system that captures the full state of every test send, enabling users to view send history, inspect what was actually sent, and resend exact snapshots even after the source template has been modified or deleted.\\\\n''\\)\")",
+      "Bash(python3:*)",
+      "Bash(pnpm install:*)",
+      "Bash(pnpm build:*)",
+      "Bash(pnpm test:*)"
+    ]
+  }
+}
