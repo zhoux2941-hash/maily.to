@@ -5,6 +5,7 @@ export const button: BlockItem = {
   title: 'Button',
   description: 'Add a call to action button to email.',
   searchTerms: ['link', 'button', 'cta'],
+  blockType: 'button',
   icon: <MousePointer className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     // @ts-ignore
@@ -16,6 +17,7 @@ export const linkCard: BlockItem = {
   title: 'Link Card',
   description: 'Add a link card to email.',
   searchTerms: ['link', 'button', 'image'],
+  blockType: 'linkCard',
   icon: <ArrowUpRightSquare className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     // @ts-ignore

@@ -6,6 +6,7 @@ export const image: BlockItem = {
   title: 'Image',
   description: 'Full width image',
   searchTerms: ['image'],
+  blockType: 'image',
   icon: <ImageIcon className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     // @ts-ignore
@@ -17,6 +18,7 @@ export const logo: BlockItem = {
   title: 'Logo',
   description: 'Add your brand logo',
   searchTerms: ['image', 'logo'],
+  blockType: 'logo',
   icon: <ImageIcon className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     // @ts-ignore
@@ -28,6 +30,7 @@ export const inlineImage: BlockItem = {
   title: 'Inline Image',
   description: 'Inline image',
   searchTerms: ['image', 'inline'],
+  blockType: 'inlineImage',
   icon: <ImageIcon className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     // @ts-ignore

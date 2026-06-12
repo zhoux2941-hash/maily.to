@@ -1,4 +1,5 @@
 import type { FocusPosition, Editor as TiptapEditor } from '@tiptap/core';
+import type { BlockPolicy } from '@maily-to/core';
 import { Loader2Icon } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { cn } from '~/lib/classname';
@@ -14,10 +15,11 @@ type EmailEditorProps = {
   defaultContent: Database['public']['Tables']['mails']['Row']['content'];
   setEditor: (editor: TiptapEditor) => void;
   autofocus?: FocusPosition;
+  blockPolicy?: BlockPolicy;
 };
 
 export function EmailEditor(props: EmailEditorProps) {
-  const { defaultContent, setEditor, autofocus } = props;
+  const { defaultContent, setEditor, autofocus, blockPolicy } = props;
 
   const [isLoading, setIsLoading] = useState(true);
 
@@ -41,6 +43,7 @@ export function EmailEditor(props: EmailEditorProps) {
             autofocus,
             immediatelyRender: false,
           }}
+          blockPolicy={blockPolicy}
           contentJson={
             defaultContent ? JSON.parse(defaultContent as string) : null
           }

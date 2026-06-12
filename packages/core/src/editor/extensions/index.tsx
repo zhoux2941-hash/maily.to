@@ -4,6 +4,7 @@ import { HTMLCodeBlockExtension } from '../nodes/html/html';
 import { InlineImageExtension } from '../nodes/inline-image/inline-image';
 import { getVariableSuggestions } from '../nodes/variable/variable-suggestions';
 import { MailyContextType } from '../provider';
+import { BlockPolicyExtension } from './block-policy/block-policy';
 import { MailyKit } from './maily-kit';
 import { PlaceholderExtension } from './placeholder';
 import { SlashCommandExtension } from './slash-command/slash-command';
@@ -15,10 +16,11 @@ type ExtensionsProps = Partial<MailyContextType> & {
 };
 
 export function extensions(props: ExtensionsProps) {
-  const { blocks, extensions = [] } = props;
+  const { blocks, blockPolicy, extensions = [] } = props;
 
   const defaultExtensions = [
     MailyKit,
+    BlockPolicyExtension.configure({ policy: blockPolicy ?? {} }),
     SlashCommandExtension.configure({
       suggestion: getSlashCommandSuggestions(blocks),
     }),

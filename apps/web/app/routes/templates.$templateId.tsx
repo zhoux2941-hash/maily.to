@@ -81,6 +81,11 @@ export default function TemplatePage(props: Route.ComponentProps) {
   const { template } = loaderData;
 
   return (
-    <EmailEditorSandbox key={template.id} template={template} autofocus="end" />
+    <EmailEditorSandbox
+      key={template.id}
+      template={template}
+      autofocus="end"
+      blockPolicy={{ required: ['footer'] }}
+    />
   );
 }

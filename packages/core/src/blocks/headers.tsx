@@ -7,6 +7,7 @@ export const headerLogoWithTextHorizontal: BlockItem = {
   title: 'Logo with Text (Horizontal)',
   description: 'Logo and a text horizontally',
   searchTerms: ['logo', 'text'],
+  blockType: ['columns', 'column', 'image', 'heading'],
   icon: <LogoWithTextHorizonIcon className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     editor
@@ -76,6 +77,7 @@ export const headerLogoWithTextVertical: BlockItem = {
   title: 'Logo with Text (Vertical)',
   description: 'Logo and a text vertically',
   searchTerms: ['logo', 'text'],
+  blockType: ['image', 'spacer', 'heading'],
   icon: <LogoWithTextVerticalIcon className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     editor
@@ -112,6 +114,7 @@ export const headerLogoWithCoverImage: BlockItem = {
   title: 'Logo with Cover Image',
   description: 'Logo and a cover image',
   searchTerms: ['logo', 'cover', 'image'],
+  blockType: ['image', 'columns', 'column', 'paragraph'],
   icon: <LogoWithCoverImageIcon className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     const todayFormatted = new Date().toLocaleDateString('en-US', {

@@ -20,7 +20,9 @@
   "scripts": {
     "dev": "tsdown --watch",
     "clean": "rm -rf dist",
-    "build": "tsdown"
+    "build": "tsdown",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "repository": {
     "type": "git",

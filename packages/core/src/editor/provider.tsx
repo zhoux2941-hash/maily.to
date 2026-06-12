@@ -1,6 +1,7 @@
 'use client';
 
 import { BlockGroupItem } from '@/blocks/types';
+import { BlockPolicy } from '@maily-to/shared';
 import { createContext, PropsWithChildren, useContext } from 'react';
 import { DEFAULT_SLASH_COMMANDS } from './extensions/slash-command/default-slash-commands';
 
@@ -9,11 +10,14 @@ export const DEFAULT_PLACEHOLDER_URL = 'https://maily.to/';
 export type MailyContextType = {
   placeholderUrl?: string;
   blocks?: BlockGroupItem[];
+  /** Template-level block policy (disabled / once / required blocks). */
+  blockPolicy?: BlockPolicy;
 };
 
 export const MailyContext = createContext<MailyContextType>({
   placeholderUrl: DEFAULT_PLACEHOLDER_URL,
   blocks: DEFAULT_SLASH_COMMANDS,
+  blockPolicy: {},
 });
 
 type MailyProviderProps = PropsWithChildren<MailyContextType>;

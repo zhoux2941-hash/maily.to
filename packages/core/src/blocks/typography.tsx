@@ -14,6 +14,7 @@ export const text: BlockItem = {
   title: 'Text',
   description: 'Just start typing with plain text.',
   searchTerms: ['p', 'paragraph'],
+  blockType: 'paragraph',
   icon: <Text className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     editor
@@ -29,6 +30,7 @@ export const heading1: BlockItem = {
   title: 'Heading 1',
   description: 'Big heading.',
   searchTerms: ['h1', 'title', 'big', 'large'],
+  blockType: 'heading',
   icon: <Heading1 className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     editor
@@ -44,6 +46,7 @@ export const heading2: BlockItem = {
   title: 'Heading 2',
   description: 'Medium heading.',
   searchTerms: ['h2', 'subtitle', 'medium'],
+  blockType: 'heading',
   icon: <Heading2 className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     editor
@@ -59,6 +62,7 @@ export const heading3: BlockItem = {
   title: 'Heading 3',
   description: 'Small heading.',
   searchTerms: ['h3', 'subtitle', 'small'],
+  blockType: 'heading',
   icon: <Heading3 className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     editor
@@ -74,6 +78,7 @@ export const hardBreak: BlockItem = {
   title: 'Hard Break',
   description: 'Add a break between lines.',
   searchTerms: ['break', 'line'],
+  blockType: 'hardBreak',
   icon: <DivideIcon className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     // @ts-ignore
@@ -85,6 +90,7 @@ export const blockquote: BlockItem = {
   title: 'Blockquote',
   description: 'Add blockquote.',
   searchTerms: ['quote', 'blockquote'],
+  blockType: 'blockquote',
   icon: <TextQuote className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     // @ts-ignore
@@ -96,6 +102,7 @@ export const footer: BlockItem = {
   title: 'Footer',
   description: 'Add a footer text to email.',
   searchTerms: ['footer', 'text'],
+  blockType: 'footer',
   icon: <FootprintsIcon className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     // @ts-ignore

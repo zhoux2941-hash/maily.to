@@ -12,6 +12,14 @@ export type BlockItem = {
   icon?: JSX.Element;
   render?: (editor: Editor) => JSX.Element | null | true;
   preview?: string | ((editor: Editor) => JSX.Element | null);
+  /**
+   * ProseMirror node type(s) this item inserts. Used by the block-policy
+   * layer to hide items that insert a disabled block (or a second copy of a
+   * once-only block). Composite items (e.g. a header that inserts a column +
+   * image + heading) list every node type they introduce. Items without a
+   * `blockType` are always shown — the filterTransaction gate is the backstop.
+   */
+  blockType?: string | string[];
 } & (
   | {
       command: (options: CommandProps) => void;

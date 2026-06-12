@@ -1,5 +1,7 @@
 import { BlockGroupItem, BlockItem } from '@/blocks';
 import { Editor } from '@tiptap/core';
+import { countBlockTypes, type PolicyDocNode } from '@maily-to/shared';
+import { getBlockPolicy } from '../block-policy/block-policy';
 
 type SlashCommandFilterOptions = {
   readonly groups: BlockGroupItem[];
@@ -24,7 +26,9 @@ export function filterSlashCommands(options: SlashCommandFilterOptions) {
       // headers.something -> headers. -> something (remainingSearch)
       const remainingSearch = searchQuery.slice(match.length);
       const filteredCommands = subCommandGroup.commands.filter(
-        (item) => !remainingSearch || isCommandMatch(item, remainingSearch)
+        (item) =>
+          !isHiddenByPolicy(item, editor) &&
+          (!remainingSearch || isCommandMatch(item, remainingSearch))
       );
 
       return filteredCommands.length
@@ -90,6 +94,42 @@ function isSubCommand(item: BlockItem): item is SubCommandGroup {
   return 'commands' in item && Array.isArray(item.commands) && !!item.id;
 }
 
+/**
+ * True when the template's block policy forbids inserting this item: it inserts
+ * a disabled block, or a once-only block that already exists in the document.
+ * Items without a `blockType` annotation are never hidden here — the
+ * filterTransaction gate still backstops every insertion path.
+ */
+function isHiddenByPolicy(item: BlockItem, editor: Editor): boolean {
+  const { blockType } = item;
+  if (!blockType) {
+    return false;
+  }
+
+  const policy = getBlockPolicy(editor);
+  const disabled = policy.disabled ?? [];
+  const once = policy.once ?? [];
+  if (disabled.length === 0 && once.length === 0) {
+    return false;
+  }
+
+  const types = Array.isArray(blockType) ? blockType : [blockType];
+  if (types.some((type) => disabled.includes(type))) {
+    return true;
+  }
+
+  if (once.length > 0) {
+    const counts = countBlockTypes(editor.getJSON() as PolicyDocNode);
+    if (
+      types.some((type) => once.includes(type) && (counts[type] ?? 0) >= 1)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 type ProcessCommandOptions = {
   item: BlockItem;
   search: string;
@@ -101,6 +141,10 @@ function processCommand(options: ProcessCommandOptions): BlockItem[] {
 
   const show = item?.render?.(editor);
   if (show === null) {
+    return [];
+  }
+
+  if (isHiddenByPolicy(item, editor)) {
     return [];
   }
 
@@ -136,7 +180,9 @@ function processCommand(options: ProcessCommandOptions): BlockItem[] {
       return [];
     }
 
-    return navigableCommand?.commands ?? [];
+    return (navigableCommand?.commands ?? []).filter(
+      (command) => !isHiddenByPolicy(command, editor)
+    );
   }
 
   return !isSearching || isCommandMatch(item, search) ? [item] : [];

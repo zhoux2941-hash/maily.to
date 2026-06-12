@@ -13,9 +13,11 @@ import { toast } from 'sonner';
 import { cn } from '~/lib/classname';
 import { FetchError, httpPost } from '~/lib/http';
 import type { Database } from '~/types/database';
+import { useBlockPolicyIssues, type BlockPolicy } from '@maily-to/core';
 import { CopyEmailHtml } from './copy-email-html';
 import { DeleteEmailDialog } from './delete-email-dialog';
 import { EmailEditor } from './email-editor';
+import { BlockPolicyQa } from './block-policy-qa';
 import { PreviewEmailDialog } from './preview-email-dialog';
 import { PreviewTextInfo } from './preview-text-info';
 import { Input } from './ui/input';
@@ -40,10 +42,16 @@ type EmailEditorSandboxProps = {
   template?: Database['public']['Tables']['mails']['Row'];
   showSaveButton?: boolean;
   autofocus?: FocusPosition;
+  blockPolicy?: BlockPolicy;
 };
 
 export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
-  const { template, showSaveButton = true, autofocus } = props;
+  const {
+    template,
+    showSaveButton = true,
+    autofocus,
+    blockPolicy = { required: ['footer'] },
+  } = props;
 
   const navigate = useNavigate();
   const revalidator = useRevalidator();
@@ -57,6 +65,11 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [showReplyTo, setShowReplyTo] = useState(false);
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+
+  const policyIssues = useBlockPolicyIssues(editor);
+  const hasPolicyErrors = policyIssues.some(
+    (issue) => issue.severity === 'error'
+  );
 
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
@@ -93,6 +106,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           to,
           replyTo,
           content: JSON.stringify(json),
+          blockPolicy,
         });
       },
     });
@@ -114,7 +128,12 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
-            disabled={isSendTestEmailPending}
+            disabled={isSendTestEmailPending || hasPolicyErrors}
+            title={
+              hasPolicyErrors
+                ? 'Resolve block policy issues before sending'
+                : undefined
+            }
             onClick={() => {
               toast.promise(sendTestEmail(), {
                 loading: 'Sending Test Email...',
@@ -316,10 +335,15 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
         </div>
       </div>
 
+      <div className="max-w-[calc(600px+80px)]! mx-auto mb-4 px-10">
+        <BlockPolicyQa issues={policyIssues} />
+      </div>
+
       <EmailEditor
         defaultContent={template?.content || JSON.stringify(defaultEmailJSON)}
         setEditor={setEditor}
         autofocus={autofocus}
+        blockPolicy={blockPolicy}
       />
     </>
   );

@@ -71,6 +71,7 @@ export function Editor(props: EditorProps) {
     contentHtml,
     contentJson,
     blocks = DEFAULT_SLASH_COMMANDS,
+    blockPolicy = {},
     editable = true,
     placeholderUrl = DEFAULT_PLACEHOLDER_URL,
     scrollThreshold = 40,
@@ -123,6 +124,7 @@ export function Editor(props: EditorProps) {
     extensions: defaultExtensions({
       extensions,
       blocks,
+      blockPolicy,
     }),
     content: formattedContent,
     autofocus,
@@ -134,7 +136,7 @@ export function Editor(props: EditorProps) {
   }
 
   return (
-    <MailyProvider placeholderUrl={placeholderUrl}>
+    <MailyProvider placeholderUrl={placeholderUrl} blockPolicy={blockPolicy}>
       <div
         id="mly-editor"
         className={cn(

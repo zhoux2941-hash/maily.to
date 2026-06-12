@@ -9,6 +9,7 @@ export const footerCopyrightText: BlockItem = {
   title: 'Footer Copyright',
   description: 'Copyright text for the footer.',
   searchTerms: ['footer', 'copyright'],
+  blockType: ['paragraph'],
   icon: <CopyrightIcon className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     const currentYear = new Date().getFullYear();
@@ -36,6 +37,7 @@ export const footerCommunityFeedbackCta: BlockItem = {
   title: 'Footer Community Feedback CTA',
   description: 'Community feedback CTA for the footer.',
   searchTerms: ['footer', 'community', 'feedback', 'cta'],
+  blockType: ['image', 'spacer', 'footer'],
   icon: <RectangleHorizontalIcon className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     editor
@@ -85,6 +87,15 @@ export const footerCompanySignature: BlockItem = {
   title: 'Footer Company Signature',
   description: 'Company signature for the footer.',
   searchTerms: ['footer', 'company', 'signature'],
+  blockType: [
+    'horizontalRule',
+    'image',
+    'spacer',
+    'heading',
+    'footer',
+    'paragraph',
+    'inlineImage',
+  ],
   icon: <LayoutTemplateIcon className="mly:h-4 mly:w-4" />,
   command: ({ editor, range }) => {
     editor

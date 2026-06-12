@@ -48,13 +48,13 @@
   "devDependencies": {
     "@antfu/utils": "^9.2.0",
     "@babel/preset-react": "^7.27.1",
-    "@maily-to/shared": "workspace:*",
     "@tiptap/core": "^2.11.5",
     "@types/react": "^19.1.10",
     "tsconfig": "workspace:*",
     "typescript": "^5.9.2"
   },
   "dependencies": {
+    "@maily-to/shared": "workspace:*",
     "@react-email/components": "^0.5.1",
     "@react-email/render": "^1.2.1",
     "juice": "^11.0.1",
