@@ -1,13 +1,17 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import type { Editor, FocusPosition } from '@tiptap/core';
+import type { Editor, FocusPosition, JSONContent } from '@tiptap/core';
+import type { BlockGroupItem } from '@maily-to/core/blocks';
+import { DEFAULT_SLASH_COMMANDS } from '@maily-to/core';
+import { useSnippetStore } from '@maily-to/core';
 import {
   FileCogIcon,
   Loader2Icon,
   SaveIcon,
   XIcon,
   AsteriskIcon,
+  BookmarkIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useRevalidator } from 'react-router';
 import { toast } from 'sonner';
 import { cn } from '~/lib/classname';
@@ -25,6 +29,9 @@ import {
   ApiKeyConfigDialog,
   apiKeyQueryOptions,
 } from './api-key-config-dialog';
+import { SaveSnippetDialog } from './snippets/save-snippet-dialog';
+import { SnippetPanel } from './snippets/snippet-panel';
+import { buildSnippetBlockGroup } from './snippet-slash-commands';
 
 type UpdateTemplateData = {
   title: string;
@@ -57,6 +64,22 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [showReplyTo, setShowReplyTo] = useState(false);
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+
+  // Snippet state
+  const [snippetPanelOpen, setSnippetPanelOpen] = useState(false);
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false);
+  const [pendingSnippetContent, setPendingSnippetContent] =
+    useState<JSONContent | null>(null);
+
+  // Compose blocks with snippet group
+  const snippets = useSnippetStore((s) => s.snippets);
+  const blocks = useMemo(() => {
+    const base: BlockGroupItem[] = [...DEFAULT_SLASH_COMMANDS];
+    if (snippets.length > 0) {
+      base.push(buildSnippetBlockGroup());
+    }
+    return base;
+  }, [snippets]);
 
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
@@ -111,6 +134,14 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             editor={editor}
           />
           <CopyEmailHtml previewText={previewText} editor={editor} />
+          <button
+            className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+            type="button"
+            onClick={() => setSnippetPanelOpen(true)}
+          >
+            <BookmarkIcon className="mr-1 inline-block size-4" />
+            <span className="hidden lg:inline-block">Snippets</span>
+          </button>
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
@@ -320,6 +351,22 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
         defaultContent={template?.content || JSON.stringify(defaultEmailJSON)}
         setEditor={setEditor}
         autofocus={autofocus}
+        blocks={blocks}
+        onSaveSnippet={(json) => {
+          setPendingSnippetContent(json);
+          setSaveDialogOpen(true);
+        }}
+      />
+
+      {/* Snippet dialogs */}
+      <SaveSnippetDialog
+        open={saveDialogOpen}
+        onOpenChange={setSaveDialogOpen}
+        content={pendingSnippetContent}
+      />
+      <SnippetPanel
+        open={snippetPanelOpen}
+        onOpenChange={setSnippetPanelOpen}
       />
     </>
   );

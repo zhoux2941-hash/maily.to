@@ -21,6 +21,7 @@ import { TextBubbleMenu } from './components/text-menu/text-bubble-menu';
 import { VariableBubbleMenu } from './components/variable-menu/variable-bubble-menu';
 import { extensions as defaultExtensions } from './extensions';
 import { DEFAULT_SLASH_COMMANDS } from './extensions/slash-command/default-slash-commands';
+export { DEFAULT_SLASH_COMMANDS } from './extensions/slash-command/default-slash-commands';
 import {
   DEFAULT_PLACEHOLDER_URL,
   MailyContextType,
@@ -51,6 +52,7 @@ export type EditorProps = {
   editable?: boolean;
   scrollThreshold?: number;
   scrollMargin?: number;
+  onSaveSnippet?: (content: JSONContent) => void;
 } & ParitialMailContextType;
 
 export function Editor(props: EditorProps) {
@@ -75,6 +77,7 @@ export function Editor(props: EditorProps) {
     placeholderUrl = DEFAULT_PLACEHOLDER_URL,
     scrollThreshold = 40,
     scrollMargin = 40,
+    onSaveSnippet,
   } = props;
 
   const formattedContent = useMemo(() => {
@@ -157,7 +160,9 @@ export function Editor(props: EditorProps) {
           <EditorContent editor={editor} />
           <SectionBubbleMenu editor={editor} appendTo={menuContainerRef} />
           <ColumnsBubbleMenu editor={editor} appendTo={menuContainerRef} />
-          {!hideContextMenu && <ContentMenu editor={editor} />}
+          {!hideContextMenu && (
+            <ContentMenu editor={editor} onSaveSnippet={onSaveSnippet} />
+          )}
           <VariableBubbleMenu editor={editor} appendTo={menuContainerRef} />
           <RepeatBubbleMenu editor={editor} appendTo={menuContainerRef} />
           <HTMLBubbleMenu editor={editor} appendTo={menuContainerRef} />

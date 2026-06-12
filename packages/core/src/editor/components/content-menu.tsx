@@ -1,10 +1,10 @@
-import type { Editor } from '@tiptap/core';
+import type { Editor, JSONContent } from '@tiptap/core';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { NodeSelection } from '@tiptap/pm/state';
 
 import type { Node } from '@tiptap/pm/model';
-import { Copy, GripVertical, Plus, Trash2 } from 'lucide-react';
+import { Bookmark, Copy, GripVertical, Plus, Trash2 } from 'lucide-react';
 import { BaseButton } from './base-button';
 import {
   Tooltip,
@@ -19,10 +19,11 @@ import { cn } from '../utils/classname';
 
 export type ContentMenuProps = {
   editor: Editor;
+  onSaveSnippet?: (content: JSONContent) => void;
 };
 
 export function ContentMenu(props: ContentMenuProps) {
-  const { editor } = props;
+  const { editor, onSaveSnippet } = props;
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [currentNode, setCurrentNode] = useState<Node | null>(null);
@@ -64,6 +65,16 @@ export function ContentMenu(props: ContentMenuProps) {
       .deleteSelection()
       .run();
 
+    setMenuOpen(false);
+  }
+
+  function saveAsSnippet() {
+    editor.commands.setNodeSelection(currentNodePos);
+    const { $anchor } = editor.state.selection;
+    const selectedNode =
+      $anchor.node(1) || (editor.state.selection as NodeSelection).node;
+    const json = selectedNode.toJSON();
+    onSaveSnippet?.(json);
     setMenuOpen(false);
   }
 
@@ -178,6 +189,16 @@ export function ContentMenu(props: ContentMenuProps) {
                 <Copy className="mly:size-[15px] mly:shrink-0" />
                 Duplicate
               </BaseButton>
+              {onSaveSnippet && (
+                <BaseButton
+                  variant="ghost"
+                  onClick={saveAsSnippet}
+                  className="mly:h-auto mly:justify-start mly:gap-2 mly:rounded! mly:px-2 mly:py-1 mly:text-sm mly:font-normal"
+                >
+                  <Bookmark className="mly:size-[15px] mly:shrink-0" />
+                  Save as Snippet
+                </BaseButton>
+              )}
               <Divider type="horizontal" />
               <BaseButton
                 onClick={deleteCurrentNode}
