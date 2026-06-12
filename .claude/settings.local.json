@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx react-router:*)",
+      "Bash(pnpm exec:*)",
+      "Bash(pnpm install:*)",
+      "Bash(grep -E \"\\(versions-dialog|copy-email-html|preview-email-dialog|delete-email-dialog|email-editor-sandbox|templates\\\\.$templateId\\\\.\\(publish|versions|restore\\)|emails\\\\.\\(preview|send\\)\\)\")",
+      "Bash(pnpm turbo:*)"
+    ]
+  }
+}

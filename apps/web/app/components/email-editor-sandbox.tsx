@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Editor, FocusPosition } from '@tiptap/core';
 import {
   FileCogIcon,
@@ -6,6 +6,8 @@ import {
   SaveIcon,
   XIcon,
   AsteriskIcon,
+  UploadIcon,
+  CheckCircle2Icon,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useRevalidator } from 'react-router';
@@ -18,6 +20,7 @@ import { DeleteEmailDialog } from './delete-email-dialog';
 import { EmailEditor } from './email-editor';
 import { PreviewEmailDialog } from './preview-email-dialog';
 import { PreviewTextInfo } from './preview-text-info';
+import { VersionsDialog } from './versions-dialog';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import defaultEmailJSON from '~/lib/default-editor-json.json';
@@ -47,6 +50,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
 
   const navigate = useNavigate();
   const revalidator = useRevalidator();
+  const queryClient = useQueryClient();
   const { data: apiKeyConfig } = useQuery(apiKeyQueryOptions());
 
   const [subject, setSubject] = useState(template?.title || '');
@@ -57,6 +61,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [showReplyTo, setShowReplyTo] = useState(false);
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [sendSource, setSendSource] = useState<'draft' | 'published'>('draft');
 
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
@@ -82,7 +87,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
     useMutation({
       mutationFn: async () => {
         const json = editor?.getJSON();
-        if (!json) {
+        if (!json && sendSource === 'draft') {
           throw new FetchError(400, 'Editor content is empty');
         }
 
@@ -93,9 +98,25 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           to,
           replyTo,
           content: JSON.stringify(json),
+          source: sendSource,
+          templateId: template?.id,
         });
       },
     });
+
+  const { mutateAsync: publishSnapshot, isPending: isPublishPending } =
+    useMutation({
+      mutationFn: () =>
+        httpPost(`/api/v1/templates/${template?.id}/publish`, {}),
+      onSuccess: () => {
+        revalidator.revalidate();
+        queryClient.invalidateQueries({
+          queryKey: ['versions', template?.id],
+        });
+      },
+    });
+
+  const hasPublishedVersion = !!template?.published_version_id;
 
   return (
     <>
@@ -109,13 +130,53 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             subject={subject}
             previewText={previewText}
             editor={editor}
+            templateId={template?.id}
+            hasPublishedVersion={hasPublishedVersion}
           />
-          <CopyEmailHtml previewText={previewText} editor={editor} />
+          <CopyEmailHtml
+            previewText={previewText}
+            editor={editor}
+            templateId={template?.id}
+            hasPublishedVersion={hasPublishedVersion}
+          />
+          {/* Send source toggle (only when published version exists) */}
+          {hasPublishedVersion && (
+            <div className="inline-flex items-center gap-0.5 rounded-md bg-gray-100 p-0.5">
+              <button
+                className={cn(
+                  'rounded px-1.5 py-0.5 text-xs transition-colors',
+                  sendSource === 'draft'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                )}
+                onClick={() => setSendSource('draft')}
+              >
+                Draft
+              </button>
+              <button
+                className={cn(
+                  'rounded px-1.5 py-0.5 text-xs transition-colors',
+                  sendSource === 'published'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                )}
+                onClick={() => setSendSource('published')}
+              >
+                Published
+              </button>
+            </div>
+          )}
+
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
             disabled={isSendTestEmailPending}
             onClick={() => {
+              if (sendSource === 'published' && !hasPublishedVersion) {
+                toast.error('No published version available');
+                return;
+              }
+
               toast.promise(sendTestEmail(), {
                 loading: 'Sending Test Email...',
                 success: 'Test Email has been sent',
@@ -178,7 +239,45 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
 
         {template?.id && (
           <div className="flex items-center gap-1.5">
-            <DeleteEmailDialog templateId={template.id} />
+            {/* Published badge */}
+            {hasPublishedVersion && (
+              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-1 text-xs text-emerald-700">
+                <CheckCircle2Icon className="size-3" />
+                Published
+              </span>
+            )}
+
+            {/* Versions dialog */}
+            <VersionsDialog
+              templateId={template.id}
+              publishedVersionId={template.published_version_id}
+            />
+
+            {/* Publish button */}
+            <button
+              className="flex min-h-[28px] cursor-pointer items-center justify-center rounded-md bg-emerald-600 px-2 py-1 text-sm text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 max-lg:w-7"
+              disabled={isPublishPending}
+              onClick={() => {
+                toast.promise(publishSnapshot(), {
+                  loading: 'Publishing snapshot...',
+                  success: 'Snapshot published successfully',
+                  error: (err) =>
+                    err?.message || 'Failed to publish snapshot',
+                });
+              }}
+            >
+              {isPublishPending ? (
+                <Loader2Icon className="inline-block size-4 shrink-0 animate-spin lg:mr-1" />
+              ) : (
+                <UploadIcon className="inline-block size-4 shrink-0 lg:mr-1" />
+              )}
+              <span className="hidden lg:inline-block">Publish</span>
+            </button>
+
+            <DeleteEmailDialog
+              templateId={template.id}
+              hasPublishedVersions={hasPublishedVersion}
+            />
             <button
               className={cn(
                 'flex min-h-[28px] cursor-pointer items-center justify-center rounded-md bg-black px-2 py-1 text-sm text-white disabled:cursor-not-allowed max-lg:w-7'

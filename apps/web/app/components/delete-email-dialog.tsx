@@ -14,10 +14,11 @@ import {
 
 type DeleteEmailDialogProps = {
   templateId: string;
+  hasPublishedVersions?: boolean;
 };
 
 export function DeleteEmailDialog(props: DeleteEmailDialogProps) {
-  const { templateId } = props;
+  const { templateId, hasPublishedVersions = false } = props;
 
   const revalidator = useRevalidator();
   const navigate = useNavigate();
@@ -55,6 +56,11 @@ export function DeleteEmailDialog(props: DeleteEmailDialogProps) {
           <DialogDescription>
             This action cannot be undone. This will permanently delete the email
             and remove data from our servers.
+            {hasPublishedVersions && (
+              <span className="mt-1 block font-medium text-red-600">
+                This will also delete all published versions.
+              </span>
+            )}
           </DialogDescription>
         </DialogHeader>
 

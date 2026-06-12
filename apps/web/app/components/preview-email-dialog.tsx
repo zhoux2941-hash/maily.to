@@ -9,15 +9,18 @@ import {
 } from './ui/dialog';
 import { httpPost } from '~/lib/http';
 import type { Editor } from '@tiptap/core';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { EmailPreviewIFrame } from './email-preview-iframe';
 import { EyeIcon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
+import { cn } from '~/lib/classname';
 
 type PreviewEmailDialogProps = {
   subject?: string;
   previewText?: string;
   editor: Editor | null;
+  templateId?: string;
+  hasPublishedVersion?: boolean;
 };
 
 type PreviewEmailResponse = {
@@ -25,17 +28,26 @@ type PreviewEmailResponse = {
 };
 
 export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
-  const { subject = '', previewText = '', editor } = props;
+  const {
+    subject = '',
+    previewText = '',
+    editor,
+    templateId,
+    hasPublishedVersion = false,
+  } = props;
 
   const [open, setOpen] = useState(false);
   const [html, setHtml] = useState('');
+  const [source, setSource] = useState<'draft' | 'published'>('draft');
 
   const { mutate, isPending } = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (previewSource: 'draft' | 'published' = 'draft') => {
       const json = editor?.getJSON();
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
         previewText,
+        source: previewSource,
+        templateId,
       });
     },
     onSuccess: (data) => {
@@ -47,6 +59,15 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
     },
   });
 
+  // Re-fetch when source changes while dialog is open
+  useEffect(() => {
+    if (open) {
+      setHtml('');
+      mutate(source);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, open]);
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
@@ -55,13 +76,18 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
           e.preventDefault();
           e.stopPropagation();
 
-          if (!editor) {
+          if (!editor && source === 'draft') {
             toast.error('No email content to preview');
             return;
           }
 
+          if (source === 'published' && !hasPublishedVersion) {
+            toast.error('No published version available');
+            return;
+          }
+
           setHtml('');
-          mutate();
+          mutate(source);
         }}
         disabled={isPending}
       >
@@ -81,6 +107,35 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
               Preview of the email that end users will receive
             </DialogDescription>
           </DialogHeader>
+
+          {hasPublishedVersion && (
+            <div className="mb-2 flex justify-center">
+              <div className="inline-flex items-center gap-0.5 rounded-lg bg-white p-0.5 shadow-sm ring-1 ring-gray-200">
+                <button
+                  className={cn(
+                    'rounded-md px-3 py-1 text-xs font-medium transition-colors',
+                    source === 'draft'
+                      ? 'bg-gray-900 text-white'
+                      : 'text-gray-500 hover:text-gray-700'
+                  )}
+                  onClick={() => setSource('draft')}
+                >
+                  Draft
+                </button>
+                <button
+                  className={cn(
+                    'rounded-md px-3 py-1 text-xs font-medium transition-colors',
+                    source === 'published'
+                      ? 'bg-gray-900 text-white'
+                      : 'text-gray-500 hover:text-gray-700'
+                  )}
+                  onClick={() => setSource('published')}
+                >
+                  Published
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="shadow-xs flex items-start gap-4 rounded-xl border border-gray-200 bg-white p-3">
             <div className="flex size-8 items-center justify-center rounded-full border border-gray-200 bg-white text-sm">
