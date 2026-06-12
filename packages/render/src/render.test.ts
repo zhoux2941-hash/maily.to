@@ -555,4 +555,631 @@ describe('render', () => {
       expect(result).toBe('Order #ORD-789 for Alice Smith');
     });
   });
+
+  describe('repeat data mapping', () => {
+    describe('itemAlias', () => {
+      it('should resolve alias-qualified variables', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'products', itemAlias: 'product' },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    {
+                      type: 'variable',
+                      attrs: { id: 'product.name', fallback: '' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+
+        const maily = new Maily(content);
+        maily.setPayloadValue('products', [
+          { name: 'Widget' },
+          { name: 'Gadget' },
+        ]);
+        const result = await maily.render({ plainText: true });
+
+        expect(result).toContain('Widget');
+        expect(result).toContain('Gadget');
+      });
+
+      it('should resolve nested paths via alias', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'orders', itemAlias: 'order' },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    {
+                      type: 'variable',
+                      attrs: { id: 'order.address.city', fallback: '' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+
+        const maily = new Maily(content);
+        maily.setPayloadValue('orders', [
+          { address: { city: 'New York' } },
+          { address: { city: 'London' } },
+        ]);
+        const result = await maily.render({ plainText: true });
+
+        expect(result).toContain('New York');
+        expect(result).toContain('London');
+      });
+
+      it('should resolve alias for scalar array items', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'tags', itemAlias: 'tag' },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    {
+                      type: 'variable',
+                      attrs: { id: 'tag', fallback: '' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+
+        const maily = new Maily(content);
+        maily.setPayloadValue('tags', ['alpha', 'beta']);
+        const result = await maily.render({ plainText: true });
+
+        expect(result).toContain('alpha');
+        expect(result).toContain('beta');
+      });
+
+      it('should work without itemAlias (backward compat)', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'items' },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    {
+                      type: 'variable',
+                      attrs: { id: 'name', fallback: '' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+
+        const maily = new Maily(content);
+        maily.setPayloadValue('items', [
+          { name: 'First' },
+          { name: 'Second' },
+        ]);
+        const result = await maily.render({ plainText: true });
+
+        expect(result).toContain('First');
+        expect(result).toContain('Second');
+      });
+    });
+
+    describe('maxCount', () => {
+      it('should limit iterations to maxCount', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'items', maxCount: 2 },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    {
+                      type: 'variable',
+                      attrs: { id: 'name', fallback: '' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+
+        const maily = new Maily(content);
+        maily.setPayloadValue('items', [
+          { name: 'A' },
+          { name: 'B' },
+          { name: 'C' },
+          { name: 'D' },
+          { name: 'E' },
+        ]);
+        const result = await maily.render({ plainText: true });
+
+        expect(result).toContain('A');
+        expect(result).toContain('B');
+        expect(result).not.toContain('C');
+        expect(result).not.toContain('D');
+        expect(result).not.toContain('E');
+      });
+
+      it('should render all items when maxCount exceeds array length', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'items', maxCount: 10 },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    {
+                      type: 'variable',
+                      attrs: { id: 'name', fallback: '' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+
+        const maily = new Maily(content);
+        maily.setPayloadValue('items', [
+          { name: 'A' },
+          { name: 'B' },
+        ]);
+        const result = await maily.render({ plainText: true });
+
+        expect(result).toContain('A');
+        expect(result).toContain('B');
+      });
+
+      it('should render all items when maxCount is null', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'items', maxCount: null },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    {
+                      type: 'variable',
+                      attrs: { id: 'name', fallback: '' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+
+        const maily = new Maily(content);
+        maily.setPayloadValue('items', [
+          { name: 'A' },
+          { name: 'B' },
+          { name: 'C' },
+        ]);
+        const result = await maily.render({ plainText: true });
+
+        expect(result).toContain('A');
+        expect(result).toContain('B');
+        expect(result).toContain('C');
+      });
+    });
+
+    describe('fallbackMode', () => {
+      it('should render nothing when array is empty and fallbackMode is "nothing"', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'items', fallbackMode: 'nothing' },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [{ type: 'text', text: 'Item' }],
+                },
+              ],
+            },
+          ],
+        };
+
+        const maily = new Maily(content);
+        maily.setPayloadValue('items', []);
+        const result = await maily.render({ plainText: true });
+
+        expect(result.trim()).toBe('');
+      });
+
+      it('should render emptyFallback when array is empty and fallbackMode is "placeholder"', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'items', fallbackMode: 'placeholder' },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [{ type: 'text', text: 'Item row' }],
+                },
+                {
+                  type: 'emptyFallback',
+                  content: [
+                    {
+                      type: 'paragraph',
+                      content: [{ type: 'text', text: 'No items available.' }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+
+        const maily = new Maily(content);
+        maily.setPayloadValue('items', []);
+        const result = await maily.render({ plainText: true });
+
+        expect(result).toContain('No items available.');
+        expect(result).not.toContain('Item row');
+      });
+
+      it('should render normally when array is non-empty even with fallbackMode "placeholder"', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'items', fallbackMode: 'placeholder' },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [{ type: 'text', text: 'Item row' }],
+                },
+                {
+                  type: 'emptyFallback',
+                  content: [
+                    {
+                      type: 'paragraph',
+                      content: [{ type: 'text', text: 'No items.' }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+
+        const maily = new Maily(content);
+        maily.setPayloadValue('items', [{ id: 1 }]);
+        const result = await maily.render({ plainText: true });
+
+        expect(result).toContain('Item row');
+        expect(result).not.toContain('No items.');
+      });
+
+      it('should render nothing when fallbackMode is "placeholder" but no emptyFallback child exists', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'items', fallbackMode: 'placeholder' },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [{ type: 'text', text: 'Item row' }],
+                },
+              ],
+            },
+          ],
+        };
+
+        const maily = new Maily(content);
+        maily.setPayloadValue('items', []);
+        const result = await maily.render({ plainText: true });
+
+        expect(result.trim()).toBe('');
+      });
+
+      it('should render emptyFallback when payload key is missing', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'nonexistent', fallbackMode: 'placeholder' },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [{ type: 'text', text: 'Item' }],
+                },
+                {
+                  type: 'emptyFallback',
+                  content: [
+                    {
+                      type: 'paragraph',
+                      content: [
+                        { type: 'text', text: 'Nothing found.' },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+
+        const maily = new Maily(content);
+        const result = await maily.render({ plainText: true });
+
+        expect(result).toContain('Nothing found.');
+      });
+    });
+
+    describe('graceful degradation', () => {
+      const makeRepeatContent = (
+        fallbackMode: string = 'nothing'
+      ) => ({
+        type: 'doc',
+        content: [
+          {
+            type: 'repeat',
+            attrs: { each: 'data', fallbackMode },
+            content: [
+              {
+                type: 'paragraph',
+                content: [{ type: 'text', text: 'Item' }],
+              },
+              ...(fallbackMode === 'placeholder'
+                ? [
+                    {
+                      type: 'emptyFallback',
+                      content: [
+                        {
+                          type: 'paragraph',
+                          content: [
+                            { type: 'text', text: 'Fallback shown.' },
+                          ],
+                        },
+                      ],
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ],
+      });
+
+      it('should handle null value gracefully (not throw)', async () => {
+        const maily = new Maily(makeRepeatContent('placeholder'));
+        maily.setPayloadValue('data', null as any);
+        const result = await maily.render({ plainText: true });
+        expect(result).toContain('Fallback shown.');
+      });
+
+      it('should handle boolean value gracefully (not throw)', async () => {
+        const maily = new Maily(makeRepeatContent('placeholder'));
+        maily.setPayloadValue('data', true);
+        const result = await maily.render({ plainText: true });
+        expect(result).toContain('Fallback shown.');
+      });
+
+      it('should handle string value gracefully (not throw)', async () => {
+        const maily = new Maily(makeRepeatContent('placeholder'));
+        maily.setPayloadValue('data', 'not an array' as any);
+        const result = await maily.render({ plainText: true });
+        expect(result).toContain('Fallback shown.');
+      });
+
+      it('should handle number value gracefully (not throw)', async () => {
+        const maily = new Maily(makeRepeatContent('placeholder'));
+        maily.setPayloadValue('data', 42 as any);
+        const result = await maily.render({ plainText: true });
+        expect(result).toContain('Fallback shown.');
+      });
+
+      it('should handle non-array object gracefully (not throw)', async () => {
+        const maily = new Maily(makeRepeatContent('placeholder'));
+        maily.setPayloadValue('data', { key: 'value' } as any);
+        const result = await maily.render({ plainText: true });
+        expect(result).toContain('Fallback shown.');
+      });
+
+      it('should handle null with fallbackMode "nothing" silently', async () => {
+        const maily = new Maily(makeRepeatContent('nothing'));
+        maily.setPayloadValue('data', null as any);
+        const result = await maily.render({ plainText: true });
+        expect(result.trim()).toBe('');
+      });
+    });
+
+    describe('nested repeats', () => {
+      it('should handle nested repeats with different aliases', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'orders', itemAlias: 'order' },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    {
+                      type: 'variable',
+                      attrs: { id: 'order.id', fallback: '' },
+                    },
+                  ],
+                },
+                {
+                  type: 'repeat',
+                  attrs: { each: 'lineItems', itemAlias: 'line' },
+                  content: [
+                    {
+                      type: 'paragraph',
+                      content: [
+                        {
+                          type: 'variable',
+                          attrs: { id: 'line.product', fallback: '' },
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+
+        const maily = new Maily(content);
+        maily.setPayloadValue('orders', [
+          {
+            id: 'ORD-1',
+            lineItems: [
+              { product: 'Apple' },
+              { product: 'Banana' },
+            ],
+          },
+          {
+            id: 'ORD-2',
+            lineItems: [{ product: 'Cherry' }],
+          },
+        ]);
+        const result = await maily.render({ plainText: true });
+
+        expect(result).toContain('ORD-1');
+        expect(result).toContain('Apple');
+        expect(result).toContain('Banana');
+        expect(result).toContain('ORD-2');
+        expect(result).toContain('Cherry');
+      });
+    });
+
+    describe('backward compatibility', () => {
+      it('should render old template without new attrs identically', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'items' },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    {
+                      type: 'variable',
+                      attrs: { id: 'name', fallback: 'Unknown' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+
+        const maily = new Maily(content);
+        maily.setPayloadValue('items', [
+          { name: 'Alice' },
+          { name: 'Bob' },
+        ]);
+        const result = await maily.render({ plainText: true });
+
+        expect(result).toContain('Alice');
+        expect(result).toContain('Bob');
+      });
+
+      it('should render empty when old template has empty array', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'items' },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [{ type: 'text', text: 'Item' }],
+                },
+              ],
+            },
+          ],
+        };
+
+        const maily = new Maily(content);
+        maily.setPayloadValue('items', []);
+        const result = await maily.render({ plainText: true });
+
+        expect(result.trim()).toBe('');
+      });
+    });
+
+    describe('convenience render with payloadValues', () => {
+      it('should accept payloadValues in render config', async () => {
+        const content = {
+          type: 'doc',
+          content: [
+            {
+              type: 'repeat',
+              attrs: { each: 'items' },
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [
+                    {
+                      type: 'variable',
+                      attrs: { id: 'name', fallback: '' },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+
+        const result = await render(content, {
+          plainText: true,
+          payloadValues: {
+            items: [{ name: 'Hello' }, { name: 'World' }],
+          },
+        });
+
+        expect(result).toContain('Hello');
+        expect(result).toContain('World');
+      });
+    });
+  });
 });

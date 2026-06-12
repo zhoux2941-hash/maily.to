@@ -5,6 +5,71 @@ import { apiConfigCookie } from '~/lib/api-config.server';
 import { json } from '~/lib/response';
 import { render } from '@maily-to/render';
 import { Resend } from 'resend';
+import type { JSONContent } from '@tiptap/core';
+
+const ITEM_ALIAS_REGEX = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+/**
+ * Walk the JSON content tree and validate all repeat blocks.
+ * Returns an array of error messages (empty if valid).
+ */
+function validateRepeatBlocks(
+  node: JSONContent,
+  path: string = 'root'
+): string[] {
+  const errors: string[] = [];
+
+  if (node.type === 'repeat') {
+    const attrs = node.attrs || {};
+    const { each, itemAlias, fallbackMode, maxCount } = attrs;
+
+    // 1. `each` must be non-empty
+    if (!each || !String(each).trim()) {
+      errors.push(`Repeat block at "${path}": "each" field is empty.`);
+    }
+
+    // 2. `itemAlias` must be a valid identifier if provided
+    if (itemAlias && !ITEM_ALIAS_REGEX.test(itemAlias)) {
+      errors.push(
+        `Repeat block at "${path}": item alias "${itemAlias}" is not a valid identifier.`
+      );
+    }
+
+    // 3. `maxCount` must be a positive integer if provided
+    if (
+      maxCount !== null &&
+      maxCount !== undefined &&
+      (!Number.isInteger(maxCount) || maxCount < 1)
+    ) {
+      errors.push(
+        `Repeat block at "${path}": max count must be a positive integer.`
+      );
+    }
+
+    // 4. If fallbackMode is 'placeholder', emptyFallback child should exist
+    if (fallbackMode === 'placeholder') {
+      const hasEmptyFallback =
+        node.content?.some((c: JSONContent) => c.type === 'emptyFallback') ??
+        false;
+      if (!hasEmptyFallback) {
+        errors.push(
+          `Repeat block at "${path}": fallback mode is "placeholder" but no empty state content is defined.`
+        );
+      }
+    }
+  }
+
+  // Recurse into children
+  if (node.content) {
+    for (let i = 0; i < node.content.length; i++) {
+      errors.push(
+        ...validateRepeatBlocks(node.content[i], `${path}.content[${i}]`)
+      );
+    }
+  }
+
+  return errors;
+}
 
 export async function action(args: Route.ActionArgs) {
   const { request } = args;
@@ -43,6 +108,19 @@ export async function action(args: Route.ActionArgs) {
 
   const { content, previewText, from, to, replyTo, subject } = bodyData;
   const jsonContent = JSON.parse(content);
+
+  // Validate repeat blocks before rendering
+  const repeatErrors = validateRepeatBlocks(jsonContent);
+  if (repeatErrors.length > 0) {
+    return json(
+      {
+        message: 'Repeat block validation failed',
+        errors: repeatErrors,
+      },
+      { status: 400 }
+    );
+  }
+
   const html = await render(jsonContent, {
     preview: previewText,
   });

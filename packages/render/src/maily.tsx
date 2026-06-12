@@ -36,12 +36,18 @@ import {
 } from '@maily-to/shared';
 import { Preheader } from './preheader';
 
+interface RepeatContext {
+  itemAlias?: string;
+  itemIndex: number;
+}
+
 interface NodeOptions {
   parent?: JSONContent;
   prev?: JSONContent;
   next?: JSONContent;
 
   payloadValue?: PayloadValue;
+  repeatContext?: RepeatContext;
 }
 
 export interface MarkType {
@@ -134,6 +140,13 @@ export interface MailyConfig {
    * ```
    */
   theme?: Partial<ThemeOptions>;
+  /**
+   * Payload values for repeat blocks and conditional show.
+   * A map of key to payload value (array for repeat, boolean for show-if).
+   *
+   * Default: `undefined`
+   */
+  payloadValues?: Record<string, PayloadValue>;
 }
 
 const CODE_FONT_FAMILY =
@@ -782,13 +795,33 @@ export class Maily {
   }
 
   private variableUrlValue(href: string, options?: NodeOptions) {
-    const { payloadValue } = options || {};
+    const { payloadValue, repeatContext } = options || {};
+    const itemAlias = repeatContext?.itemAlias;
     const linkWithoutProtocol = this.removeLinkProtocol(href);
 
     if (!this.shouldReplaceVariableValues) {
       return this.variableFormatter({
         variable: linkWithoutProtocol,
       });
+    }
+
+    // 1. Alias-qualified access
+    if (itemAlias && linkWithoutProtocol.startsWith(`${itemAlias}.`)) {
+      const path = linkWithoutProtocol.slice(itemAlias.length + 1);
+      const resolved =
+        typeof payloadValue === 'object' && payloadValue !== null
+          ? this.getNestedValue(payloadValue, path)
+          : undefined;
+      if (resolved != null) {
+        return String(resolved);
+      }
+    }
+
+    // 2. Alias exact match (scalar item)
+    if (itemAlias && linkWithoutProtocol === itemAlias) {
+      if (typeof payloadValue !== 'object' && payloadValue != null) {
+        return String(payloadValue);
+      }
     }
 
     return (
@@ -872,8 +905,17 @@ export class Maily {
     return <>{formattedVariable}</>;
   }
 
+  /**
+   * Resolve a nested property path on an object.
+   * e.g. getNestedValue({a: {b: 1}}, 'a.b') returns 1
+   */
+  private getNestedValue(obj: any, path: string): any {
+    return path.split('.').reduce((acc, key) => acc?.[key], obj);
+  }
+
   getVariableValue(variable: string, fallback?: string, options?: NodeOptions) {
-    const { payloadValue } = options || {};
+    const { payloadValue, repeatContext } = options || {};
+    const itemAlias = repeatContext?.itemAlias;
 
     let formattedVariable = this.variableFormatter({
       variable,
@@ -883,6 +925,27 @@ export class Maily {
     // If `shouldReplaceVariableValues` is true, replace the variable values
     // Otherwise, just return the formatted variable
     if (this.shouldReplaceVariableValues) {
+      // 1. Alias-qualified access: "alias.field" or "alias.nested.field"
+      if (itemAlias && variable.startsWith(`${itemAlias}.`)) {
+        const path = variable.slice(itemAlias.length + 1);
+        const resolved =
+          typeof payloadValue === 'object' && payloadValue !== null
+            ? this.getNestedValue(payloadValue, path)
+            : undefined;
+        if (resolved != null) {
+          return String(resolved);
+        }
+      }
+
+      // 2. Alias matches variable exactly (for scalar array items)
+      if (itemAlias && variable === itemAlias) {
+        if (typeof payloadValue !== 'object' && payloadValue != null) {
+          return String(payloadValue);
+        }
+        // For object items, the whole object is the value — fall through
+      }
+
+      // 3. Existing implicit resolution: payloadValue[variable] → variableValues → fallback
       formattedVariable =
         (typeof payloadValue === 'object'
           ? payloadValue[variable]
@@ -1657,9 +1720,34 @@ export class Maily {
     );
   }
 
+  /**
+   * Normalize a value expected to be an array for repeat iteration.
+   * Returns an empty array for null, undefined, or any non-array value
+   * instead of throwing, providing graceful degradation.
+   */
+  private normalizeRepeatArray(value: unknown, each: string): any[] {
+    if (value == null) {
+      return [];
+    }
+    if (Array.isArray(value)) {
+      return value;
+    }
+    if (process.env.NODE_ENV === 'development') {
+      console.warn(
+        `[maily] Repeat "${each}": expected array, got ${typeof value}. Treating as empty.`
+      );
+    }
+    return [];
+  }
+
   private repeat(node: JSONContent, options?: NodeOptions): JSX.Element {
     const { attrs } = node;
-    const { each = '' } = attrs || {};
+    const {
+      each = '',
+      itemAlias = '',
+      fallbackMode = 'nothing',
+      maxCount = null,
+    } = attrs || {};
 
     const shouldShow = this.shouldShow(node, options);
     if (!shouldShow) {
@@ -1669,20 +1757,59 @@ export class Maily {
     let { payloadValue } = options || {};
     payloadValue = typeof payloadValue === 'object' ? payloadValue : {};
 
-    const values = this.payloadValues.get(each) ?? payloadValue[each] ?? [];
-    if (!Array.isArray(values)) {
-      throw new Error(`Payload value for each "${each}" is not an array`);
+    const rawValue = this.payloadValues.get(each) ?? payloadValue[each];
+    let values = this.normalizeRepeatArray(rawValue, each);
+
+    // Apply maxCount
+    if (maxCount != null && maxCount > 0) {
+      values = values.slice(0, maxCount);
     }
+
+    // Handle empty array
+    if (values.length === 0) {
+      if (fallbackMode === 'placeholder') {
+        const emptyFallbackChild = (node.content || []).find(
+          (child: JSONContent) => child.type === 'emptyFallback'
+        );
+        if (emptyFallbackChild) {
+          return (
+            <>
+              {this.getMappedContent(emptyFallbackChild, {
+                ...options,
+                parent: node,
+              })}
+            </>
+          );
+        }
+      }
+      return <></>;
+    }
+
+    // Separate emptyFallback from normal children for iteration
+    const allChildren = node.content || [];
+    const normalChildren = allChildren.filter(
+      (child: JSONContent) => child.type !== 'emptyFallback'
+    );
+
+    // Build a modified node with only normal children for iteration
+    const iterationNode: JSONContent = {
+      ...node,
+      content: normalChildren,
+    };
 
     return (
       <>
-        {values.map((value) => {
+        {values.map((value, index) => {
           return (
             <Fragment key={generateKey()}>
-              {this.getMappedContent(node, {
+              {this.getMappedContent(iterationNode, {
                 ...options,
                 parent: node,
                 payloadValue: value,
+                repeatContext: {
+                  itemAlias: itemAlias || undefined,
+                  itemIndex: index,
+                },
               })}
             </Fragment>
           );
@@ -1701,6 +1828,17 @@ export class Maily {
    */
   private for(node: JSONContent, options?: NodeOptions): JSX.Element {
     return this.repeat(node, options);
+  }
+
+  /**
+   * Renders the emptyFallback node — a container for placeholder content
+   * shown when a repeat block's array is empty and fallbackMode is 'placeholder'.
+   */
+  private emptyFallback(
+    node: JSONContent,
+    options?: NodeOptions
+  ): JSX.Element {
+    return <>{this.getMappedContent(node, options)}</>;
   }
 
   private shouldShow(node: JSONContent, options?: NodeOptions): boolean {

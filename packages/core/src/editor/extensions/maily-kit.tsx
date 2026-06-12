@@ -27,6 +27,7 @@ import { LinkOptions } from '@tiptap/extension-link';
 import { HeadingExtension } from '../nodes/heading/heading';
 import { ParagraphExtension } from '../nodes/paragraph/paragraph';
 import { RepeatExtension } from '../nodes/repeat/repeat';
+import { EmptyFallbackExtension } from '../nodes/repeat/empty-fallback';
 
 export type MailyKitOptions = {
   linkCard?: Partial<LinkCardOptions> | false;
@@ -124,6 +125,7 @@ export const MailyKit = Extension.create<MailyKitOptions>({
 
     if (this.options.repeat !== false) {
       extensions.push(RepeatExtension);
+      extensions.push(EmptyFallbackExtension);
     }
 
     if (this.options.section !== false) {
