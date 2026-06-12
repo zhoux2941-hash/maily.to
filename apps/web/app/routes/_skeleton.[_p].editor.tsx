@@ -26,29 +26,61 @@ import {
   type EditorThemeOptions,
   type FallbackFont,
   type FontFormat,
+  type SkeletonPayload,
 } from '@maily-to/shared';
-import type { Editor as TiptapEditor } from '@tiptap/core';
+import type { Editor as TiptapEditor, JSONContent } from '@tiptap/core';
 import { useMutation } from '@tanstack/react-query';
 import { httpPost } from '~/lib/http';
 import { toast } from 'sonner';
 import type { Route } from './+types/_skeleton.[_p].editor';
 import { Base64 } from 'js-base64';
 
+const SKELETON_KEY = 's';
+// Legacy theme-only links so previously shared `?t=` URLs still restore.
 const THEME_KEY = 't';
 
 export function clientLoader(args: Route.ClientLoaderArgs) {
   const searchParams = new URL(args.request.url).searchParams;
-  const theme = searchParams.get(THEME_KEY);
-  if (!theme) {
-    return { theme: DEFAULT_EDITOR_THEME };
+
+  const encoded = searchParams.get(SKELETON_KEY);
+  if (encoded) {
+    try {
+      const payload = JSON.parse(Base64.decode(encoded)) as SkeletonPayload;
+      const theme = (payload.theme ?? DEFAULT_EDITOR_THEME) as EditorThemeOptions;
+      if (theme.font?.webFont) {
+        loadFont(theme.font);
+      }
+
+      return {
+        content: (payload.content ?? defaultEmailJSON) as JSONContent,
+        theme,
+      };
+    } catch {
+      return {
+        content: defaultEmailJSON as JSONContent,
+        theme: DEFAULT_EDITOR_THEME,
+      };
+    }
   }
 
-  const themeOptions = JSON.parse(Base64.decode(theme)) as EditorThemeOptions;
-  if (themeOptions.font?.webFont) {
-    loadFont(themeOptions.font);
+  const legacyTheme = searchParams.get(THEME_KEY);
+  if (legacyTheme) {
+    try {
+      const theme = JSON.parse(Base64.decode(legacyTheme)) as EditorThemeOptions;
+      if (theme.font?.webFont) {
+        loadFont(theme.font);
+      }
+
+      return { content: defaultEmailJSON as JSONContent, theme };
+    } catch {
+      // Fall through to defaults on a malformed legacy link.
+    }
   }
 
-  return { theme: themeOptions };
+  return {
+    content: defaultEmailJSON as JSONContent,
+    theme: DEFAULT_EDITOR_THEME,
+  };
 }
 
 export default function SkeletonEditor(props: Route.ComponentProps) {
@@ -57,15 +89,29 @@ export default function SkeletonEditor(props: Route.ComponentProps) {
     loaderData.theme
   );
   const editorRef = useRef<TiptapEditor | null>(null);
+  const [contentVersion, setContentVersion] = useState(0);
 
+  // Keep the URL self-contained (content + theme) so the shared link fully
+  // restores. Debounced via the effect cleanup so rapid edits and theme tweaks
+  // coalesce into a single replaceState write.
   useEffect(() => {
-    const base64 = Base64.encodeURI(JSON.stringify(editorTheme));
-    window.history.replaceState(
-      {},
-      '',
-      `?${THEME_KEY}=${encodeURIComponent(base64)}`
-    );
-  }, [editorTheme]);
+    const timeout = setTimeout(() => {
+      const editor = editorRef.current;
+      if (!editor) {
+        return;
+      }
+
+      const payload: SkeletonPayload = {
+        v: 1,
+        content: editor.getJSON(),
+        theme: editorTheme,
+      };
+      const base64 = Base64.encodeURI(JSON.stringify(payload));
+      window.history.replaceState({}, '', `?${SKELETON_KEY}=${base64}`);
+    }, 400);
+
+    return () => clearTimeout(timeout);
+  }, [editorTheme, contentVersion]);
 
   const { mutateAsync: previewEmail, isPending } = useMutation({
     mutationFn: async () => {
@@ -131,12 +177,14 @@ export default function SkeletonEditor(props: Route.ComponentProps) {
                 autofocus: 'end',
                 immediatelyRender: false,
               }}
-              contentJson={defaultEmailJSON}
+              contentJson={loaderData.content}
               onCreate={(editor) => {
                 editorRef.current = editor;
+                setContentVersion((version) => version + 1);
               }}
               onUpdate={(editor) => {
                 editorRef.current = editor;
+                setContentVersion((version) => version + 1);
               }}
             />
           </Suspense>

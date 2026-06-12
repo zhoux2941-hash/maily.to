@@ -1,4 +1,5 @@
 import type * as CSS from 'csstype';
+import { deepMerge } from '@antfu/utils';
 
 export const allowedFallbackFonts = [
   'Arial',
@@ -200,38 +201,54 @@ export const DEFAULT_RENDERER_THEME: RendererThemeOptions = {
   font: DEFAULT_FONT,
 };
 
+/**
+ * The single canonical default theme. Editor, renderer, preview, copy and send
+ * all resolve against this so they never run their own divergent defaults.
+ */
+export const DEFAULT_THEME: RendererThemeOptions = DEFAULT_RENDERER_THEME;
+
+/**
+ * Resolve a partial theme against the single canonical default theme.
+ * Always merges into a fresh deep clone so `DEFAULT_THEME` is never mutated.
+ */
+export function resolveTheme(
+  theme?: Partial<RendererThemeOptions>
+): RendererThemeOptions {
+  return deepMerge(
+    structuredClone(DEFAULT_THEME),
+    theme ?? {}
+  ) as RendererThemeOptions;
+}
+
+/**
+ * The editor theme is the editor-relevant subset of the single canonical
+ * theme, so the editor and renderer never drift apart.
+ */
 export const DEFAULT_EDITOR_THEME: EditorThemeOptions = {
-  container: {
-    backgroundColor: '#ffffff',
-    maxWidth: '600px',
-    minWidth: '300px',
-    paddingTop: '8px',
-    paddingRight: '8px',
-    paddingBottom: '8px',
-    paddingLeft: '8px',
-
-    borderRadius: '0px',
-    borderWidth: '0px',
-    borderColor: 'transparent',
-  },
-  body: {
-    backgroundColor: '#ffffff',
-
-    paddingTop: '0px',
-    paddingRight: '0px',
-    paddingBottom: '0px',
-    paddingLeft: '0px',
-  },
-  button: {
-    backgroundColor: '#000000',
-    color: '#ffffff',
-    paddingTop: '10px',
-    paddingRight: '32px',
-    paddingBottom: '10px',
-    paddingLeft: '32px',
-  },
-  link: {
-    color: DEFAULT_LINK_TEXT_COLOR,
-  },
-  font: DEFAULT_FONT,
+  container: DEFAULT_THEME.container,
+  body: DEFAULT_THEME.body,
+  button: DEFAULT_THEME.button,
+  link: DEFAULT_THEME.link,
+  font: DEFAULT_THEME.font,
 };
+
+/**
+ * A named, savable theme preset. Used by the editor preset library and the
+ * shareable skeleton link.
+ */
+export interface ThemePreset {
+  id?: string;
+  name: string;
+  theme: Partial<RendererThemeOptions>;
+}
+
+/**
+ * Self-contained payload encoded in the shareable skeleton link so that both
+ * the document content and the theme can be fully restored.
+ */
+export interface SkeletonPayload {
+  v: 1;
+  content: Record<string, any>;
+  theme: Partial<RendererThemeOptions>;
+  presetId?: string;
+}

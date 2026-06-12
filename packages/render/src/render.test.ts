@@ -1,5 +1,6 @@
 import { Maily, render } from './index';
 import { Preheader } from './preheader';
+import { DEFAULT_THEME } from '@maily-to/shared';
 
 describe('render', () => {
   it('should replace variables with values', async () => {
@@ -222,6 +223,59 @@ describe('render', () => {
     expect(result).toContain('color:rgb(255, 0, 0)');
     expect(result).toContain('color:rgb(0, 255, 0)');
     expect(result).toContain('font-size:18px');
+  });
+
+  it('uses the single canonical default theme when no theme is provided', async () => {
+    const content = {
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { level: 1 },
+          content: [{ type: 'text', text: 'Heading' }],
+        },
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Paragraph' }],
+        },
+      ],
+    };
+
+    const withoutTheme = await render(content);
+    const withEmptyTheme = await render(content, { theme: {} });
+
+    // `undefined` and `{}` both resolve to the same canonical default, so the
+    // defaults never diverge across callers (preview / copy / send).
+    expect(withoutTheme).toBe(withEmptyTheme);
+    // and that single source of truth is DEFAULT_THEME.
+    expect(withoutTheme).toContain(`color:${DEFAULT_THEME.colors?.heading}`);
+    expect(withoutTheme).toContain(`color:${DEFAULT_THEME.colors?.paragraph}`);
+  });
+
+  it('merges a partial theme over the canonical defaults', async () => {
+    const content = {
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { level: 1 },
+          content: [{ type: 'text', text: 'Heading' }],
+        },
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Paragraph' }],
+        },
+      ],
+    };
+
+    const html = await render(content, {
+      theme: { colors: { paragraph: 'rgb(10, 20, 30)' } },
+    });
+
+    // the override is applied,
+    expect(html).toContain('color:rgb(10, 20, 30)');
+    // and sibling defaults survive (deepMerge over DEFAULT_THEME, not replace).
+    expect(html).toContain(`color:${DEFAULT_THEME.colors?.heading}`);
   });
 
   it('should remove preview header from text', async () => {

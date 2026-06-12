@@ -21,6 +21,7 @@ import { PreviewTextInfo } from './preview-text-info';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import defaultEmailJSON from '~/lib/default-editor-json.json';
+import { DEFAULT_EDITOR_THEME, type EditorThemeOptions } from '@maily-to/shared';
 import {
   ApiKeyConfigDialog,
   apiKeyQueryOptions,
@@ -57,6 +58,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [showReplyTo, setShowReplyTo] = useState(false);
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [theme] = useState<EditorThemeOptions>(DEFAULT_EDITOR_THEME);
 
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
@@ -93,6 +95,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           to,
           replyTo,
           content: JSON.stringify(json),
+          theme,
         });
       },
     });
@@ -109,8 +112,9 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             subject={subject}
             previewText={previewText}
             editor={editor}
+            theme={theme}
           />
-          <CopyEmailHtml previewText={previewText} editor={editor} />
+          <CopyEmailHtml previewText={previewText} editor={editor} theme={theme} />
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
             type="submit"
@@ -320,6 +324,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
         defaultContent={template?.content || JSON.stringify(defaultEmailJSON)}
         setEditor={setEditor}
         autofocus={autofocus}
+        theme={theme}
       />
     </>
   );

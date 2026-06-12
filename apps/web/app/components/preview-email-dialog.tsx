@@ -8,6 +8,7 @@ import {
   DialogTrigger,
 } from './ui/dialog';
 import { httpPost } from '~/lib/http';
+import type { EditorThemeOptions } from '@maily-to/shared';
 import type { Editor } from '@tiptap/core';
 import { useState } from 'react';
 import { EmailPreviewIFrame } from './email-preview-iframe';
@@ -18,6 +19,7 @@ type PreviewEmailDialogProps = {
   subject?: string;
   previewText?: string;
   editor: Editor | null;
+  theme?: EditorThemeOptions;
 };
 
 type PreviewEmailResponse = {
@@ -25,7 +27,7 @@ type PreviewEmailResponse = {
 };
 
 export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
-  const { subject = '', previewText = '', editor } = props;
+  const { subject = '', previewText = '', editor, theme } = props;
 
   const [open, setOpen] = useState(false);
   const [html, setHtml] = useState('');
@@ -36,6 +38,7 @@ export function PreviewEmailDialog(props: PreviewEmailDialogProps) {
       return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
         content: JSON.stringify(json),
         previewText,
+        theme,
       });
     },
     onSuccess: (data) => {

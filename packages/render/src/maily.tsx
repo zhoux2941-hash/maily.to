@@ -19,7 +19,6 @@ import {
 } from '@react-email/components';
 import { renderAsync as reactEmailRenderAsync } from '@react-email/render';
 import type { JSONContent } from '@tiptap/core';
-import { deepMerge } from '@antfu/utils';
 import { generateKey } from './utils';
 import type { MetaDescriptors } from './meta';
 import { meta } from './meta';
@@ -33,6 +32,7 @@ import {
   DEFAULT_RENDERER_THEME as DEFAULT_THEME,
   DEFAULT_FONT,
   DEFAULT_LINK_TEXT_COLOR,
+  resolveTheme,
 } from '@maily-to/shared';
 import { Preheader } from './preheader';
 
@@ -266,10 +266,7 @@ export class Maily {
   }
 
   setTheme(theme: Partial<ThemeOptions>) {
-    this.config.theme = deepMerge(
-      this.config.theme || DEFAULT_THEME,
-      theme
-    ) as ThemeOptions;
+    this.config.theme = resolveTheme(theme);
   }
 
   setVariableFormatter(formatter: VariableFormatter) {
