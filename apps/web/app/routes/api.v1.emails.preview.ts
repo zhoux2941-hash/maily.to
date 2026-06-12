@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import type { Route } from './+types/api.v1.emails.preview';
 import { render } from '@maily-to/render';
+import {
+  extractPayloadSchema,
+  validatePayload,
+} from '@maily-to/render';
 import { serializeZodError } from '~/lib/errors';
+import { json } from '~/lib/response';
 import { allowedFallbackFonts, allowedFontFormats } from '@maily-to/shared';
 
 export const DEFAULT_EDITOR_THEME_SCHEMA = z.object({
@@ -68,6 +73,7 @@ export async function action(args: Route.ActionArgs) {
     previewText: z.string().optional(),
     content: z.any(),
     theme: DEFAULT_EDITOR_THEME_SCHEMA.optional(),
+    payloadValues: z.record(z.unknown()).optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -75,11 +81,31 @@ export async function action(args: Route.ActionArgs) {
     return serializeZodError(error);
   }
 
-  const { content, previewText } = bodyData;
-  const html = await render(JSON.parse(content), {
+  const { content, previewText, payloadValues } = bodyData;
+  const jsonContent = JSON.parse(content);
+
+  // ── Server-side schema validation ────────────────────────────
+  const payloadSchema = extractPayloadSchema(jsonContent);
+
+  if (payloadSchema && payloadValues) {
+    const validationErrors = validatePayload(payloadSchema, payloadValues);
+    if (validationErrors.length > 0) {
+      return json(
+        {
+          status: 422,
+          message: `Payload validation failed: ${validationErrors.map((e) => e.message).join(', ')}`,
+          errors: validationErrors,
+        },
+        { status: 422 }
+      );
+    }
+  }
+
+  const html = await render(jsonContent, {
     pretty: true,
     preview: previewText,
     theme: bodyData.theme,
+    payloadValues: payloadValues as Record<string, any> | undefined,
   });
 
   return { html };

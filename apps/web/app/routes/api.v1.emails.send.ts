@@ -4,6 +4,10 @@ import { serializeZodError } from '~/lib/errors';
 import { apiConfigCookie } from '~/lib/api-config.server';
 import { json } from '~/lib/response';
 import { render } from '@maily-to/render';
+import {
+  extractPayloadSchema,
+  validatePayload,
+} from '@maily-to/render';
 import { Resend } from 'resend';
 
 export async function action(args: Route.ActionArgs) {
@@ -20,6 +24,7 @@ export async function action(args: Route.ActionArgs) {
     replyTo: z.string(),
     to: z.string().min(1, 'Please provide a valid email'),
     content: z.string().min(1, 'Please provide a content'),
+    payloadValues: z.record(z.unknown()).optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -41,10 +46,30 @@ export async function action(args: Route.ActionArgs) {
     );
   }
 
-  const { content, previewText, from, to, replyTo, subject } = bodyData;
+  const { content, previewText, from, to, replyTo, subject, payloadValues } =
+    bodyData;
   const jsonContent = JSON.parse(content);
+
+  // ── Server-side schema validation (same as preview) ──────────
+  const payloadSchema = extractPayloadSchema(jsonContent);
+
+  if (payloadSchema && payloadValues) {
+    const validationErrors = validatePayload(payloadSchema, payloadValues);
+    if (validationErrors.length > 0) {
+      return json(
+        {
+          status: 422,
+          message: `Payload validation failed: ${validationErrors.map((e) => e.message).join(', ')}`,
+          errors: validationErrors,
+        },
+        { status: 422 }
+      );
+    }
+  }
+
   const html = await render(jsonContent, {
     preview: previewText,
+    payloadValues: payloadValues as Record<string, any> | undefined,
   });
 
   const resend = new Resend(apiKey);

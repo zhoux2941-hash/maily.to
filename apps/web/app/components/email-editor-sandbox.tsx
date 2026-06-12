@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import type { Editor, FocusPosition } from '@tiptap/core';
+import type { Editor, FocusPosition, JSONContent } from '@tiptap/core';
 import {
   FileCogIcon,
   Loader2Icon,
@@ -7,7 +7,7 @@ import {
   XIcon,
   AsteriskIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { useNavigate, useRevalidator } from 'react-router';
 import { toast } from 'sonner';
 import { cn } from '~/lib/classname';
@@ -25,6 +25,20 @@ import {
   ApiKeyConfigDialog,
   apiKeyQueryOptions,
 } from './api-key-config-dialog';
+import { useCopyToClipboard } from '~/hooks/use-copy-to-clipboard';
+import { isSafari } from '~/lib/detect-browser';
+import { ClipboardIcon } from 'lucide-react';
+
+// Payload schema imports
+import type { PayloadSchema, DocumentReference } from '@maily-to/render';
+import {
+  extractPayloadSchema,
+  stripPayloadSchema,
+  injectPayloadSchema,
+  collectDocumentReferences,
+} from '@maily-to/render';
+import { PayloadSchemaEditor } from './payload-schema-editor';
+import { PayloadValuesDialog } from './payload-values-dialog';
 
 type UpdateTemplateData = {
   title: string;
@@ -34,6 +48,10 @@ type UpdateTemplateData = {
 
 type SaveTemplateResponse = {
   template: Database['public']['Tables']['mails']['Row'];
+};
+
+type PreviewEmailResponse = {
+  html: string;
 };
 
 type EmailEditorSandboxProps = {
@@ -48,7 +66,29 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const { data: apiKeyConfig } = useQuery(apiKeyQueryOptions());
+  const [_, copyToClipboard] = useCopyToClipboard();
 
+  // ── Schema: extract from template content on load ────────────
+  const initialContentParsed = useMemo(() => {
+    const raw = template?.content || JSON.stringify(defaultEmailJSON);
+    try {
+      return JSON.parse(raw as string) as JSONContent;
+    } catch {
+      return { type: 'doc', content: [] } as JSONContent;
+    }
+  }, [template?.content]);
+
+  const [payloadSchema, setPayloadSchema] = useState<
+    PayloadSchema | undefined
+  >(() => extractPayloadSchema(initialContentParsed));
+
+  // Content for the editor — schema stripped so TipTap doesn't see it
+  const editorContent = useMemo(
+    () => JSON.stringify(stripPayloadSchema(initialContentParsed)),
+    [initialContentParsed]
+  );
+
+  // ── Standard state ───────────────────────────────────────────
   const [subject, setSubject] = useState(template?.title || '');
   const [previewText, setPreviewText] = useState(template?.preview_text || '');
   const [from, setFrom] = useState('');
@@ -58,6 +98,39 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
 
+  // ── Preview dialog state (now controlled by parent) ──────────
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewHtml, setPreviewHtml] = useState('');
+
+  // ── Payload values dialog state ──────────────────────────────
+  const [payloadDialogOpen, setPayloadDialogOpen] = useState(false);
+  const [payloadDialogAction, setPayloadDialogAction] = useState<
+    'preview' | 'copy' | 'send' | null
+  >(null);
+
+  // ── Helper: get content with schema injected ─────────────────
+  const getContentWithSchema = useCallback((): JSONContent | null => {
+    const json = editor?.getJSON();
+    if (!json) return null;
+    return injectPayloadSchema(json, payloadSchema);
+  }, [editor, payloadSchema]);
+
+  // ── Helper: get content string for API calls ─────────────────
+  const getContentString = useCallback((): string | null => {
+    const json = getContentWithSchema();
+    if (!json) return null;
+    return JSON.stringify(json);
+  }, [getContentWithSchema]);
+
+  // ── Document references (for schema editor warnings) ─────────
+  const documentReferences = useMemo<DocumentReference[]>(() => {
+    const json = editor?.getJSON();
+    if (!json) return [];
+    return collectDocumentReferences(json);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor]);
+
+  // ── Mutations ────────────────────────────────────────────────
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
       mutationFn: (data: UpdateTemplateData) => {
@@ -78,24 +151,141 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
       },
     });
 
-  const { mutateAsync: sendTestEmail, isPending: isSendTestEmailPending } =
+  const { mutateAsync: previewEmail, isPending: isPreviewPending } =
     useMutation({
-      mutationFn: async () => {
-        const json = editor?.getJSON();
-        if (!json) {
+      mutationFn: async (payloadValues?: Record<string, unknown>) => {
+        const contentStr = getContentString();
+        if (!contentStr) {
           throw new FetchError(400, 'Editor content is empty');
         }
-
-        return httpPost(`/api/v1/emails/send`, {
-          subject,
+        return httpPost<PreviewEmailResponse>('/api/v1/emails/preview', {
+          content: contentStr,
           previewText,
-          from,
-          to,
-          replyTo,
-          content: JSON.stringify(json),
+          payloadValues,
         });
       },
     });
+
+  const {
+    mutateAsync: sendTestEmail,
+    isPending: isSendTestEmailPending,
+  } = useMutation({
+    mutationFn: async (payloadValues?: Record<string, unknown>) => {
+      const contentStr = getContentString();
+      if (!contentStr) {
+        throw new FetchError(400, 'Editor content is empty');
+      }
+      return httpPost(`/api/v1/emails/send`, {
+        subject,
+        previewText,
+        from,
+        to,
+        replyTo,
+        content: contentStr,
+        payloadValues,
+      });
+    },
+  });
+
+  // ── Action dispatchers ───────────────────────────────────────
+  const openPayloadDialog = useCallback(
+    (action: 'preview' | 'copy' | 'send') => {
+      setPayloadDialogAction(action);
+      setPayloadDialogOpen(true);
+    },
+    []
+  );
+
+  const doPreview = useCallback(
+    async (payloadValues?: Record<string, unknown>) => {
+      try {
+        const data = await previewEmail(payloadValues);
+        setPreviewHtml(data.html);
+        setPreviewOpen(true);
+      } catch (err: any) {
+        toast.error(err?.message || 'Failed to preview email');
+      }
+    },
+    [previewEmail]
+  );
+
+  const doCopy = useCallback(
+    async (payloadValues?: Record<string, unknown>) => {
+      try {
+        const data = await previewEmail(payloadValues);
+        if (isSafari()) {
+          toast.custom(
+            (t) => (
+              <div className="rounded-md border border-gray-200 bg-white p-2 text-sm shadow-sm">
+                Please{' '}
+                <button
+                  className="inline-flex items-center rounded-md bg-black px-1 text-white"
+                  onClick={async () => {
+                    toast.dismiss(t);
+                    const success = await copyToClipboard(data.html);
+                    toast[success ? 'success' : 'error'](
+                      success
+                        ? 'Email HTML copied to clipboard'
+                        : 'Failed to Copy'
+                    );
+                  }}
+                >
+                  <ClipboardIcon className="inline-block size-3 shrink-0" />
+                  &nbsp;click here
+                </button>{' '}
+                to copy the email HTML to clipboard.{' '}
+                <i>
+                  (Safari does not support copying HTML directly from async
+                  functions)
+                </i>
+              </div>
+            ),
+            { duration: 10000 }
+          );
+        } else {
+          await copyToClipboard(data.html);
+          toast.success('Email HTML copied to clipboard');
+        }
+      } catch (err: any) {
+        toast.error(err?.message || 'Failed to copy HTML');
+      }
+    },
+    [previewEmail, copyToClipboard]
+  );
+
+  const doSend = useCallback(
+    async (payloadValues?: Record<string, unknown>) => {
+      toast.promise(sendTestEmail(payloadValues), {
+        loading: 'Sending Test Email...',
+        success: 'Test Email has been sent',
+        error: (err) => err?.message || 'Failed to send test email',
+      });
+    },
+    [sendTestEmail]
+  );
+
+  // ── Handle payload dialog confirmation ───────────────────────
+  const handlePayloadConfirm = useCallback(
+    (values: Record<string, unknown>) => {
+      setPayloadDialogOpen(false);
+      if (payloadDialogAction === 'preview') {
+        doPreview(values);
+      } else if (payloadDialogAction === 'copy') {
+        doCopy(values);
+      } else if (payloadDialogAction === 'send') {
+        doSend(values);
+      }
+    },
+    [payloadDialogAction, doPreview, doCopy, doSend]
+  );
+
+  // ── Handler for Copy without schema ──────────────────────────
+  const handleCopyWithoutSchema = useCallback(async (): Promise<string> => {
+    const data = await previewEmail(undefined);
+    return data.html;
+  }, [previewEmail]);
+
+  const isAnyPending = isPreviewPending || isSendTestEmailPending;
 
   return (
     <>
@@ -105,22 +295,62 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             apiKey={apiKeyConfig?.apiKey}
             provider={apiKeyConfig?.provider}
           />
-          <PreviewEmailDialog
-            subject={subject}
+
+          {/* Preview button */}
+          <button
+            className="flex min-h-[28px] cursor-pointer items-center justify-center rounded-md bg-black px-2 py-1 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50 max-lg:w-7"
+            type="button"
+            disabled={isAnyPending}
+            onClick={() => {
+              if (!editor) {
+                toast.error('No email content to preview');
+                return;
+              }
+              if (payloadSchema) {
+                openPayloadDialog('preview');
+              } else {
+                doPreview();
+              }
+            }}
+          >
+            {isPreviewPending ? (
+              <Loader2Icon className="inline-block size-4 shrink-0 animate-spin lg:mr-1" />
+            ) : (
+              <svg
+                className="inline-block size-4 shrink-0 lg:mr-1"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            )}
+            <span className="hidden lg:inline-block">Preview Email</span>
+          </button>
+
+          <CopyEmailHtml
             previewText={previewText}
             editor={editor}
+            payloadSchema={payloadSchema}
+            getContentWithSchema={getContentWithSchema}
+            openPayloadDialog={openPayloadDialog}
+            onCopyWithoutSchema={handleCopyWithoutSchema}
           />
-          <CopyEmailHtml previewText={previewText} editor={editor} />
+
           <button
             className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
-            type="submit"
+            type="button"
             disabled={isSendTestEmailPending}
             onClick={() => {
-              toast.promise(sendTestEmail(), {
-                loading: 'Sending Test Email...',
-                success: 'Test Email has been sent',
-                error: (err) => err?.message || 'Failed to send test email',
-              });
+              if (payloadSchema) {
+                openPayloadDialog('send');
+              } else {
+                doSend();
+              }
             }}
           >
             {isSendTestEmailPending ? (
@@ -139,7 +369,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             )}
             disabled={isSaveTemplatePending}
             onClick={() => {
-              const json = editor?.getJSON();
+              const json = getContentWithSchema();
 
               const trimmedSubject = subject.trim();
               const trimmedPreviewText = previewText.trim();
@@ -185,7 +415,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
               )}
               disabled={isUpdateTemplatePending}
               onClick={() => {
-                const json = editor?.getJSON();
+                const json = getContentWithSchema();
 
                 const trimmedSubject = subject.trim();
                 const trimmedPreviewText = previewText.trim();
@@ -316,11 +546,47 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
         </div>
       </div>
 
+      {/* Payload Schema Editor */}
+      <div className="max-w-[calc(600px+80px)]! mx-auto px-10 mt-2">
+        <PayloadSchemaEditor
+          schema={payloadSchema}
+          onSchemaChange={setPayloadSchema}
+          documentReferences={documentReferences}
+        />
+      </div>
+
       <EmailEditor
-        defaultContent={template?.content || JSON.stringify(defaultEmailJSON)}
+        defaultContent={editorContent}
         setEditor={setEditor}
         autofocus={autofocus}
       />
+
+      {/* Preview dialog (controlled by parent) */}
+      <PreviewEmailDialog
+        open={previewOpen}
+        onOpenChange={setPreviewOpen}
+        subject={subject}
+        previewText={previewText}
+        html={previewHtml}
+      />
+
+      {/* Payload Values Dialog (for schema-gated actions) */}
+      {payloadSchema && (
+        <PayloadValuesDialog
+          open={payloadDialogOpen}
+          onOpenChange={setPayloadDialogOpen}
+          schema={payloadSchema}
+          onConfirm={handlePayloadConfirm}
+          actionLabel={
+            payloadDialogAction === 'preview'
+              ? 'Preview'
+              : payloadDialogAction === 'copy'
+                ? 'Copy HTML'
+                : 'Send'
+          }
+          isPending={isAnyPending}
+        />
+      )}
     </>
   );
 }
