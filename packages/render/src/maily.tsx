@@ -360,6 +360,21 @@ export class Maily {
   }
 
   /**
+   * `resetValues` clears the per-render values (variable values and payload
+   * data) and the `shouldReplaceVariableValues` flag, so the same instance can
+   * be reused to render another scenario without leaking data from a previous
+   * one.
+   *
+   * Shared configuration (theme, links, meta tags, HTML props and the variable
+   * formatter) is intentionally left untouched.
+   */
+  resetValues() {
+    this.variableValues.clear();
+    this.payloadValues.clear();
+    this.shouldReplaceVariableValues = false;
+  }
+
+  /**
    * `setMetaTags` will add the meta tags.
    *
    * @param meta - The meta tags
