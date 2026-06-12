@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -rinE \"version|rollback|revision|history\" apps/web/app --include=*.ts --include=*.tsx -l)",
+      "Bash(xargs grep:*)",
+      "Bash(pnpm --filter @maily-to/render test)",
+      "Bash(pnpm install:*)",
+      "Bash(cd:*)",
+      "Bash(pnpm --filter @maily-to/web typecheck)",
+      "Bash(pnpm exec:*)",
+      "Bash(pnpm --filter @maily-to/render lint)",
+      "Bash(pnpm --filter @maily-to/web build)",
+      "Bash(pnpm lint:*)",
+      "Bash(pnpm build:*)"
+    ]
+  }
+}

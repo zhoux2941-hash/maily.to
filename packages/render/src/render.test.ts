@@ -401,6 +401,164 @@ describe('render', () => {
     expect(result).toContain('https://example.com/second');
   });
 
+  describe('render() with scenario payload', () => {
+    it('should substitute a top-level variable from the payload', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'variable', attrs: { id: 'name', fallback: 'Buddy' } },
+            ],
+          },
+        ],
+      };
+
+      const text = await render(content, {
+        payload: { name: 'Ada Lovelace' },
+        plainText: true,
+      });
+
+      expect(text).toBe('Ada Lovelace');
+    });
+
+    it('should keep placeholders when no payload is provided', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'variable', attrs: { id: 'name', fallback: 'there' } },
+            ],
+          },
+        ],
+      };
+
+      const text = await render(content, { plainText: true });
+
+      expect(text).toContain('{{name,fallback=there}}');
+    });
+
+    it('should show/hide showIf blocks based on the payload', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { showIfKey: 'isPremium' },
+            content: [{ type: 'text', text: 'Premium perks' }],
+          },
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: 'Hello everyone' }],
+          },
+        ],
+      };
+
+      const hidden = await render(content, {
+        payload: { isPremium: false },
+        plainText: true,
+      });
+      expect(hidden).not.toContain('Premium perks');
+      expect(hidden).toContain('Hello everyone');
+
+      const shown = await render(content, {
+        payload: { isPremium: true },
+        plainText: true,
+      });
+      expect(shown).toContain('Premium perks');
+      expect(shown).toContain('Hello everyone');
+    });
+
+    it('should expand repeat blocks and resolve item variables from the payload', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'repeat',
+            attrs: { each: 'items' },
+            content: [
+              {
+                type: 'paragraph',
+                content: [{ type: 'variable', attrs: { id: 'label' } }],
+              },
+            ],
+          },
+        ],
+      };
+
+      const text = await render(content, {
+        payload: { items: [{ label: 'Alpha' }, { label: 'Beta' }] },
+        plainText: true,
+      });
+
+      expect(text).toContain('Alpha');
+      expect(text).toContain('Beta');
+    });
+
+    it('should resolve a top-level link url variable from the payload', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { textAlign: 'left' },
+            content: [
+              {
+                type: 'text',
+                marks: [
+                  {
+                    type: 'link',
+                    attrs: {
+                      href: 'https://cta',
+                      target: '_blank',
+                      rel: 'noopener noreferrer nofollow',
+                      isUrlVariable: true,
+                    },
+                  },
+                ],
+                text: 'Visit',
+              },
+            ],
+          },
+        ],
+      };
+
+      const text = await render(content, {
+        payload: { cta: 'https://example.com/welcome' },
+        plainText: true,
+      });
+
+      expect(text).toContain('https://example.com/welcome');
+    });
+
+    it('should reflect the same payload in HTML and plain text output', async () => {
+      const content = {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'Hi ' },
+              { type: 'variable', attrs: { id: 'name', fallback: 'there' } },
+            ],
+          },
+        ],
+      };
+
+      const payload = { name: 'Grace' };
+      const html = await render(content, { payload });
+      const text = await render(content, { payload, plainText: true });
+
+      expect(html).toContain('Grace');
+      expect(html).not.toContain('{{name');
+      expect(text).toContain('Grace');
+      expect(text).not.toContain('{{name');
+    });
+  });
+
   describe('preheader', () => {
     const content = {
       type: 'doc',

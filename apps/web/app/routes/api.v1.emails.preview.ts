@@ -68,6 +68,11 @@ export async function action(args: Route.ActionArgs) {
     previewText: z.string().optional(),
     content: z.any(),
     theme: DEFAULT_EDITOR_THEME_SCHEMA.optional(),
+    // Scenario payload: drives variables / showIf / repeat / link-vars so the
+    // preview reflects the selected dataset (omit for an empty payload).
+    payload: z.record(z.any()).optional(),
+    // When true the renderer returns plain text instead of HTML.
+    plainText: z.boolean().optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -75,11 +80,13 @@ export async function action(args: Route.ActionArgs) {
     return serializeZodError(error);
   }
 
-  const { content, previewText } = bodyData;
+  const { content, previewText, payload, plainText } = bodyData;
   const html = await render(JSON.parse(content), {
     pretty: true,
     preview: previewText,
     theme: bodyData.theme,
+    payload,
+    plainText,
   });
 
   return { html };

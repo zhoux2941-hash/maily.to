@@ -9,6 +9,11 @@ type EmailPreviewIFrameProps = {
   isServer?: boolean;
   showOpenInNewTab?: boolean;
   wrapperClassName?: string;
+  /**
+   * When true the content is plain text: render it in a <pre> instead of
+   * writing it into the iframe as HTML.
+   */
+  plainText?: boolean;
 } & React.HTMLProps<HTMLIFrameElement>;
 
 function renderHTMLToIFrame(
@@ -47,18 +52,20 @@ export function EmailPreviewIFrame(props: EmailPreviewIFrameProps) {
     isServer,
     showOpenInNewTab = true,
     wrapperClassName,
+    plainText,
+    className,
     ...defaultProps
   } = props;
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
-    if (!iframeRef.current || isServer) {
+    if (!iframeRef.current || isServer || plainText) {
       return;
     }
 
     renderHTMLToIFrame(iframeRef, innerHTML);
-  }, [innerHTML, iframeRef, isServer]);
+  }, [innerHTML, iframeRef, isServer, plainText]);
 
   function handleOpen() {
     if (innerHTML.trim().length === 0) {
@@ -80,10 +87,26 @@ export function EmailPreviewIFrame(props: EmailPreviewIFrameProps) {
     newDoc.close();
   }
 
+  if (plainText) {
+    return (
+      <div className={cn('relative', wrapperClassName)}>
+        <pre
+          className={cn(
+            'h-full w-full overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-sm text-black',
+            className
+          )}
+        >
+          {innerHTML}
+        </pre>
+      </div>
+    );
+  }
+
   return (
     <div className={cn('relative', wrapperClassName)}>
       <iframe
         title="Email preview"
+        className={className}
         {...defaultProps}
         onLoad={() => {
           if (isServer) {

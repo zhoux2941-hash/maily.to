@@ -62,6 +62,10 @@ export async function action(args: Route.ActionArgs) {
       preview_text: template.preview_text,
       content: template.content,
       user_id: user.id,
+      // Carry the scenario datasets and selection onto the duplicate so the
+      // copy is immediately usable and any future row snapshot includes them.
+      datasets: template.datasets,
+      selected_dataset_id: template.selected_dataset_id,
     })
     .select()
     .single();

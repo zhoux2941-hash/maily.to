@@ -47,6 +47,16 @@ export async function action(args: Route.ActionArgs) {
       title: z.string().trim().min(3),
       previewText: z.string().trim().optional(),
       content: z.string(),
+      datasets: z
+        .array(
+          z.object({
+            id: z.string(),
+            name: z.string(),
+            payload: z.record(z.any()),
+          })
+        )
+        .optional(),
+      selectedDatasetId: z.string().nullable().optional(),
     });
 
     const { data, error } = schema.safeParse(body);
@@ -68,10 +78,16 @@ export async function action(args: Route.ActionArgs) {
       );
     }
 
-    const { title, previewText, content } = data;
+    const { title, previewText, content, datasets, selectedDatasetId } = data;
     const { error: updateError } = await supabase
       .from('mails')
-      .update({ title, preview_text: previewText, content })
+      .update({
+        title,
+        preview_text: previewText,
+        content,
+        datasets: datasets ?? [],
+        selected_dataset_id: selectedDatasetId ?? null,
+      })
       .eq('id', templateId)
       .eq('user_id', user.id)
       .single();

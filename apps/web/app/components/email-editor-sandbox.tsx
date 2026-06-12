@@ -1,23 +1,21 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { Editor, FocusPosition } from '@tiptap/core';
-import {
-  FileCogIcon,
-  Loader2Icon,
-  SaveIcon,
-  XIcon,
-  AsteriskIcon,
-} from 'lucide-react';
+import { FileCogIcon, Loader2Icon, SaveIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useRevalidator } from 'react-router';
 import { toast } from 'sonner';
 import { cn } from '~/lib/classname';
 import { FetchError, httpPost } from '~/lib/http';
 import type { Database } from '~/types/database';
+import type { Dataset } from '~/types/dataset';
 import { CopyEmailHtml } from './copy-email-html';
+import { DatasetManagerDialog } from './datasets/dataset-manager-dialog';
+import { DatasetSelect } from './datasets/dataset-select';
 import { DeleteEmailDialog } from './delete-email-dialog';
 import { EmailEditor } from './email-editor';
 import { PreviewEmailDialog } from './preview-email-dialog';
 import { PreviewTextInfo } from './preview-text-info';
+import { SendEmailDialog } from './send-email-dialog';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import defaultEmailJSON from '~/lib/default-editor-json.json';
@@ -30,6 +28,8 @@ type UpdateTemplateData = {
   title: string;
   previewText: string;
   content: string;
+  datasets: Dataset[];
+  selectedDatasetId: string | null;
 };
 
 type SaveTemplateResponse = {
@@ -58,6 +58,21 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
   const [replyTo, setReplyTo] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
 
+  // Scenario datasets are kept on the template row and carried by save +
+  // duplicate. An unsaved template (and the playground, which has no DB row)
+  // keeps them in memory until the first save.
+  const [datasets, setDatasets] = useState<Dataset[]>(
+    (template?.datasets as unknown as Dataset[]) ?? []
+  );
+  const [selectedDatasetId, setSelectedDatasetId] = useState<string | null>(
+    template?.selected_dataset_id ?? null
+  );
+
+  const selectedDataset = datasets.find(
+    (dataset) => dataset.id === selectedDatasetId
+  );
+  const currentPayload = selectedDataset?.payload;
+
   const { mutateAsync: updateTemplate, isPending: isUpdateTemplatePending } =
     useMutation({
       mutationFn: (data: UpdateTemplateData) => {
@@ -80,7 +95,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
 
   const { mutateAsync: sendTestEmail, isPending: isSendTestEmailPending } =
     useMutation({
-      mutationFn: async () => {
+      mutationFn: async (payload?: Record<string, any>) => {
         const json = editor?.getJSON();
         if (!json) {
           throw new FetchError(400, 'Editor content is empty');
@@ -93,6 +108,7 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
           to,
           replyTo,
           content: JSON.stringify(json),
+          payload,
         });
       },
     });
@@ -105,31 +121,44 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
             apiKey={apiKeyConfig?.apiKey}
             provider={apiKeyConfig?.provider}
           />
+          <DatasetManagerDialog
+            editor={editor}
+            datasets={datasets}
+            selectedDatasetId={selectedDatasetId}
+            onChange={(nextDatasets, nextSelectedId) => {
+              setDatasets(nextDatasets);
+              setSelectedDatasetId(nextSelectedId);
+            }}
+          />
+          <DatasetSelect
+            datasets={datasets}
+            value={selectedDatasetId}
+            onChange={setSelectedDatasetId}
+            aria-label="Active dataset"
+          />
           <PreviewEmailDialog
             subject={subject}
             previewText={previewText}
             editor={editor}
+            datasets={datasets}
+            selectedDatasetId={selectedDatasetId}
+            onSelectDataset={setSelectedDatasetId}
+            currentPayload={currentPayload}
           />
           <CopyEmailHtml previewText={previewText} editor={editor} />
-          <button
-            className="flex items-center rounded-md bg-white px-2 py-1 text-sm text-black hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
-            type="submit"
-            disabled={isSendTestEmailPending}
-            onClick={() => {
-              toast.promise(sendTestEmail(), {
+          <SendEmailDialog
+            hasDataset={!!selectedDataset}
+            selectedDatasetName={selectedDataset?.name}
+            currentPayload={currentPayload}
+            isPending={isSendTestEmailPending}
+            onSend={(payload) => {
+              toast.promise(sendTestEmail(payload), {
                 loading: 'Sending Test Email...',
                 success: 'Test Email has been sent',
                 error: (err) => err?.message || 'Failed to send test email',
               });
             }}
-          >
-            {isSendTestEmailPending ? (
-              <Loader2Icon className="mr-1 inline-block size-4 animate-spin" />
-            ) : (
-              <AsteriskIcon className="mr-1 inline-block size-4" />
-            )}
-            Send Email
-          </button>
+          />
         </div>
 
         {!template?.id && showSaveButton && (
@@ -158,6 +187,8 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
                   title: trimmedSubject,
                   previewText: trimmedPreviewText,
                   content: JSON.stringify(json),
+                  datasets,
+                  selectedDatasetId,
                 }),
                 {
                   loading: 'Saving Template...',
@@ -204,6 +235,8 @@ export function EmailEditorSandbox(props: EmailEditorSandboxProps) {
                     title: trimmedSubject,
                     previewText: trimmedPreviewText,
                     content: JSON.stringify(json),
+                    datasets,
+                    selectedDatasetId,
                   }),
                   {
                     loading: 'Updating Template...',

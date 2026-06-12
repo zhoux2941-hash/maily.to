@@ -12,6 +12,8 @@ export interface Database {
       mails: {
         Row: {
           content: Json
+          datasets: Json
+          selected_dataset_id: string | null
           created_at: string | null
           id: string
           preview_text: string | null
@@ -21,6 +23,8 @@ export interface Database {
         }
         Insert: {
           content: Json
+          datasets?: Json
+          selected_dataset_id?: string | null
           created_at?: string | null
           id?: string
           preview_text?: string | null
@@ -30,6 +34,8 @@ export interface Database {
         }
         Update: {
           content?: Json
+          datasets?: Json
+          selected_dataset_id?: string | null
           created_at?: string | null
           id?: string
           preview_text?: string | null

@@ -20,6 +20,9 @@ export async function action(args: Route.ActionArgs) {
     replyTo: z.string(),
     to: z.string().min(1, 'Please provide a valid email'),
     content: z.string().min(1, 'Please provide a content'),
+    // Scenario payload to render with. Omitted = empty payload (placeholders),
+    // which is the explicit choice surfaced by the send dialog.
+    payload: z.record(z.any()).optional(),
   });
 
   const { data: bodyData, error } = schema.safeParse(body);
@@ -41,10 +44,12 @@ export async function action(args: Route.ActionArgs) {
     );
   }
 
-  const { content, previewText, from, to, replyTo, subject } = bodyData;
+  const { content, previewText, from, to, replyTo, subject, payload } =
+    bodyData;
   const jsonContent = JSON.parse(content);
   const html = await render(jsonContent, {
     preview: previewText,
+    payload,
   });
 
   const resend = new Resend(apiKey);
